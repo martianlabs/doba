@@ -21,8 +21,9 @@ doba serves the requests; the upstream tools generate traffic and collect result
   </a>
 </h2>
 
-The full adapter handles eleven HTTP/1.1 profiles: simple replies, pipelines,
-delayed handlers, JSON, gzip, TLS and static files.
+The full adapter covers all ten scored HTTP/1.1 profiles, plus two reference
+profiles: simple replies, pipelines, delayed handlers, a million held connections
+with and without TLS, JSON, gzip and static files.
 [Build and run it](http/v11/httparena/README.md).
 
 Standalone and Docker builds include everything. Root test builds use a smaller

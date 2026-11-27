@@ -310,27 +310,34 @@ int main() {
     return 1;
   }
 #endif
+  // Leave headroom above CON-1M: Linux partitions admission among workers,
+  // and SO_REUSEPORT need not distribute connections evenly. This is a limit,
+  // not a preallocation; keep the library's other memory/buffering defaults.
+  constexpr std::size_t max_connections = 2'000'000;
   policies http_configuration;
   http_server<> http_server(
-      {.worker_count = workers, .ip = "0.0.0.0", .port = port},
+      {.worker_count = workers,
+       .max_connections = max_connections,
+       .ip = "0.0.0.0",
+       .port = port},
       http_configuration);
   http_server.add_route("GET", "/pipeline", [](const request&, response& res) {
     res.ok_200();
     res.add_header("Content-Type", "text/plain").set_body("ok");
   });
   // Parse every value; HttpArena changes them to catch canned replies.
-  http_server.add_route("GET", "/baseline11",
-                        [](const request& req, response& res) {
-                          res.ok_200();
-                          std::int64_t value = 0;
-                          if (!read_query_sum(req, value)) {
-                            res.bad_request_400();
-                            res.set_body("invalid request");
-                            return;
-                          }
-                          res.add_header("Content-Type", "text/plain")
-                              .set_body(std::to_string(value));
-                        });
+  const auto baseline_get = [](const request& req, response& res) {
+    res.ok_200();
+    std::int64_t value = 0;
+    if (!read_query_sum(req, value)) {
+      res.bad_request_400();
+      res.set_body("invalid request");
+      return;
+    }
+    res.add_header("Content-Type", "text/plain")
+        .set_body(std::to_string(value));
+  };
+  http_server.add_route("GET", "/baseline11", baseline_get);
   http_server.add_route("POST", "/baseline11",
                         [](const request& req, response& res) {
                           res.ok_200();
@@ -443,6 +450,7 @@ int main() {
   http_server.add_route("GET", "/json/:count", json_handler);
   martianlabs::doba::transport::tls_policies tls_configuration;
   tls_configuration.worker_count = workers;
+  tls_configuration.max_connections = max_connections;
   tls_configuration.ip = "0.0.0.0";
   tls_configuration.port = "8081";
   if (const char* configured = std::getenv("TLS_PORT")) {
@@ -462,6 +470,7 @@ int main() {
       private_key ? private_key : "/certs/server.key";
   martianlabs::doba::https_server<> tls_server(tls_configuration,
                                                http_configuration);
+  tls_server.add_route("GET", "/baseline11", baseline_get);
   tls_server.add_route("GET", "/json/:count", json_handler);
   // Let static_file_server validate and select files, including compressed
   // siblings. Share one cache budget across workers; do not preload files.

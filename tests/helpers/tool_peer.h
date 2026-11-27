@@ -141,14 +141,14 @@ class peer {
   // +=========================================================================+
   // | [>] CONSTRUCTORs                                             ( public ) |
   // +-------------------------------------------------------------------------+
-  explicit peer(uint16_t port) {
+  explicit peer(uint16_t port, uint8_t loopback_octet = 1) {
     initialize();
     socket_ = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     require(socket_ != invalid, "Cannot create client socket");
     timeout(5s);
     sockaddr_in address{};
     address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_addr.s_addr = htonl(0x7f000000U | loopback_octet);
     address.sin_port = htons(port);
     if (::connect(socket_, reinterpret_cast<sockaddr*>(&address),
                   sizeof(address)) != 0) {

@@ -23,6 +23,7 @@
 // permissions and limitations under the License.
 
 #include <algorithm>
+#include <array>
 #include <barrier>
 #include <future>
 #include <numeric>
@@ -155,6 +156,63 @@ static void verify(uint16_t port) {
   for (auto& future : futures) future.get();
 }
 
+// Exercise the held-connection wire contract at a small scale. Capacity and
+// memory at one million connections require the official load generators.
+static void verify_held(uint16_t port, uint16_t tls_port,
+                        const fs::path& certificate) {
+  std::vector<std::unique_ptr<peer>> connections;
+  for (uint8_t octet : std::array<uint8_t, 2>{2, 160}) {
+    connections.push_back(std::make_unique<peer>(port, octet));
+  }
+#ifdef DOBA_TOOL_TLS
+  if (!certificate.empty()) {
+    for (uint8_t octet : std::array<uint8_t, 2>{2, 32}) {
+      auto connection = std::make_unique<peer>(tls_port, octet);
+      connection->tls(certificate, TLS1_3_VERSION, "http/1.1");
+      connections.push_back(std::move(connection));
+    }
+  }
+#else
+  (void)tls_port;
+  (void)certificate;
+#endif
+  auto expect_sum = [](peer& connection, const std::string& path,
+                       const std::string& sum) {
+    connection.send(request(path));
+    auto value = response(connection, true);
+    require(value.status == 200 && value.body == sum &&
+                value.headers.at("content-type") == "text/plain" &&
+                (!value.headers.contains("connection") ||
+                 value.headers.at("connection") != "close"),
+            "Held-connection baseline mismatch");
+  };
+  for (auto& connection : connections) {
+    expect_sum(*connection, "/baseline11?a=13&b=42", "55");
+  }
+  // The fleet sends once every four seconds; keep the same sessions alive
+  // beyond that interval, then verify parsing and error recovery on them.
+  std::this_thread::sleep_for(5100ms);
+  std::mt19937 random(std::random_device{}());
+  std::uniform_int_distribution<int> integer(-100000, 100000);
+  for (auto& connection : connections) {
+    expect_sum(*connection, "/baseline11?a=1&b=2", "3");
+    for (int index = 0; index < 9; ++index) {
+      const int a = integer(random), b = integer(random);
+      expect_sum(*connection,
+                 "/baseline11?a=" + std::to_string(a) +
+                     "&b=" + std::to_string(b),
+                 std::to_string(a + b));
+    }
+    connection->send(request("/baseline11?a=9223372036854775807&b=1"));
+    require(response(*connection, true).status == 400,
+            "Held-connection baseline accepted overflow");
+    for (char byte : request("/baseline11?a=-17&b=29")) {
+      connection->send(std::string_view(&byte, 1));
+    }
+    expect_response(*connection, 200, "12", true);
+  }
+}
+
 // /////////////////////////////////////////////////////////////////////////////
 // +---------------------------------------------------------------------------+
 // | [>] main                                                  ( entry-point ) |
@@ -172,11 +230,23 @@ int main(int argc, char** argv) {
     for (const auto& name : metadata["tests"].items()) {
       names.insert(name.string());
     }
+    // Framework HTTP/1.1 scored set, audited against HttpArena's catalog at
+    // ce84005090fa98eedb8f6cc03aebad6a295d4340 (2026-11-27).
+    const std::set<std::string> scored{
+        "baseline", "limited-conn", "async", "latency-10k", "latency-1m",
+        "connections-1m", "connections-1m-tls", "json-comp", "json-tls",
+        "8gbit"};
+    require(std::includes(names.begin(), names.end(), scored.begin(),
+                          scored.end()),
+            "HttpArena driver is missing a scored HTTP/1.1 profile");
+    require(names.size() == metadata["tests"].items().size(),
+            "Duplicate HttpArena profile");
     require(
         names == std::set<std::string>{"baseline", "pipelined", "limited-conn",
                                        "async", "latency-10k", "latency-1m",
-                                       "latency-500k-8cpu", "json-comp",
-                                       "json-tls", "8gbit", "static-tls"},
+                                       "connections-1m", "connections-1m-tls",
+                                       "json-comp", "json-tls", "8gbit",
+                                       "static-tls"},
         "HttpArena profile inventory changed");
     for (auto key : {"WORKERS", "PORT"}) {
       for (auto value : std::string(key) == "WORKERS"
@@ -231,6 +301,8 @@ int main(int argc, char** argv) {
         }
       }
       verify(port);
+      verify_held(port, tls_port,
+                  argc == 3 ? folder / "server.crt" : fs::path{});
       require(!child.poll(), "Driver exited during validation");
       child.terminate();
       child.wait(5s);
@@ -264,6 +336,7 @@ int main(int argc, char** argv) {
     require(sched_setaffinity(0, sizeof(original), &original) == 0,
             "Cannot restore test CPU affinity");
 #endif
-    std::cout << "HttpArena baseline, pipeline and dynamic async: PASS\n";
+    std::cout << "HttpArena scored inventory, baseline, pipeline, dynamic async "
+                 "and held connections: PASS\n";
   });
 }

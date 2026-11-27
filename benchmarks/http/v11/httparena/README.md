@@ -8,12 +8,37 @@
   </a>
 </h1>
 
-One driver, eleven HTTP/1.1 profiles: **baseline**, **pipelined**, **limited-conn**,
-**latency-10k**, **latency-1m**, **latency-500k-8cpu**, **async**, **json-comp**,
-**json-tls**, **8gbit** and **static-tls**.
+One driver, all ten scored HTTP/1.1 profiles, plus the **pipelined** and
+**static-tls** reference profiles. Plain HTTP listens on 8080; TLS listens on
+8081. The delay handler is a coroutine. The others use ordinary synchronous
+handlers.
 
-Plain HTTP listens on 8080; TLS listens on 8081. The delay handler is a coroutine.
-The others use ordinary synchronous handlers.
+The inventory was audited on **2026-11-27** against HttpArena revision
+[`ce84005090fa98eedb8f6cc03aebad6a295d4340`](https://github.com/MDA2AV/HttpArena/tree/ce84005090fa98eedb8f6cc03aebad6a295d4340).
+The source of truth is its [profile catalog](https://github.com/MDA2AV/HttpArena/blob/ce84005090fa98eedb8f6cc03aebad6a295d4340/scripts/gen_leaderboard_data.py)
+and [composite rules](https://github.com/MDA2AV/HttpArena/blob/ce84005090fa98eedb8f6cc03aebad6a295d4340/site/content/docs/scoring/composite-score.md):
+
+| Profile ID | HTTP/1.1 framework weight | Driver endpoint |
+| --- | --- | --- |
+| `baseline` | 1 | GET/POST `/baseline11` |
+| `limited-conn` | 1 | GET/POST `/baseline11` |
+| `async` | 1 | GET `/delay/:ms` |
+| `latency-10k` | 0.5 | GET `/baseline11` |
+| `latency-1m` | 0.5 | GET `/baseline11` |
+| `connections-1m` | 0.5 | GET `/baseline11`, HTTP |
+| `connections-1m-tls` | 0.5 | GET `/baseline11`, TLS 1.3 |
+| `json-comp` | 0.5 | GET `/json/:count`, HTTP |
+| `json-tls` | 0.5 | GET `/json/:count`, TLS |
+| `8gbit` | 1 | POST `/echo`, TLS |
+| `pipelined` | 0 (reference) | GET `/pipeline` |
+| `static-tls` | 0 (reference) | GET/HEAD `/static/*`, TLS |
+
+The ten scored profiles have a combined weight of seven. Database, HTTP/2,
+HTTP/3, gRPC and WebSocket profiles have separate rankings; they do not add
+points to the HTTP/1.1 composite. `connections-5m` is reference-only and
+allowlisted. The retired `latency-500k-8cpu` profile is no longer subscribed.
+Recheck the catalog and weights before submitting an updated entry: the local
+inventory test protects this audited set, not future upstream additions.
 
 <a name="routes-and-scope"></a>
 <h2>
@@ -27,7 +52,7 @@ The others use ordinary synchronous handlers.
 
 | Method | Route | Reply |
 | --- | --- | --- |
-| GET | `/baseline11?a=13&b=42` | The query sum: `55`. |
+| GET | `/baseline11?a=13&b=42` | The query sum: `55`. TCP and TLS. |
 | POST | `/baseline11?a=13&b=42` | Query sum plus the decoded integer body. |
 | GET | `/pipeline` | Plain text `ok`. |
 | GET | `/delay/:ms` | Wait that many milliseconds, then echo the value. |
@@ -53,7 +78,24 @@ cache; the handler doesn't keep a second one.
 Workers are picked automatically from hardware concurrency, Linux CPU affinity
 and cgroup v1/v2 quotas, with at least one worker. Linux uses independent
 SO_REUSEPORT listeners, and each connection stays with its accepting worker.
-Memory and buffering policies keep doba's defaults.
+Both listeners set `max_connections` to **2,000,000** to admit the million-socket
+profiles with headroom for Linux's partitioned per-worker allowance. This is a
+finite admission limit, not a preallocation; the library default remains 65535.
+Memory and buffering policies otherwise keep doba's defaults.
+
+For `connections-1m` and `connections-1m-tls`, the harness holds one million
+connections across loopback addresses `127.0.0.1` through `127.0.0.32`, offering
+250,000 requests/s (one request per connection every four seconds). Both
+listeners bind to `0.0.0.0`, and HTTPS uses the same baseline handler as HTTP.
+TLS 1.3 is supported without changing the library's TLS policy. Neither listener
+has an inactivity timeout that would close the held connections between requests.
+
+These profiles cap the server container at **96 GiB**, set its file-descriptor
+limit, and prepare the host through the upstream harness. CPU, peak memory, p50
+and p99 all affect their scores. The client and kernel need additional host RAM.
+Passing request validation does not establish one-million-connection capacity
+or memory use; qualify both profiles on a suitably sized Linux host before
+claiming load results. See the upstream [held-connection specification](https://github.com/MDA2AV/HttpArena/blob/ce84005090fa98eedb8f6cc03aebad6a295d4340/site/content/docs/test-profiles/h1/connections/implementation.md).
 
 | Optional override | Default |
 | --- | --- |
@@ -89,11 +131,25 @@ Standalone builds default to `DOBA_HTTPARENA_FULL=ON`. Root test builds
 default to TCP-only so ordinary CI doesn't need benchmark JSON/TLS dependencies.
 Set that flag to ON there to check the full adapter too.
 
-`doba_httparena_tests` checks real replies, arithmetic errors, fragmented and
-chunked bodies, sixteen-response pipelines, zero/different overlapping delays
-and mixed reply order. Linux also checks workers under restricted affinity.
+`doba_httparena_tests` checks the scored-profile inventory, real replies,
+arithmetic errors, fragmented and chunked bodies, sixteen-response pipelines,
+zero/different overlapping delays and mixed reply order. It also checks baseline
+requests on multiple loopback addresses and reuse after five idle seconds. The
+full build verifies HTTPS with TLS 1.3, randomized sums and overflow recovery.
+Linux also checks workers under restricted affinity.
 These are correctness checks. Use HttpArena's runner and `validate.sh` for
 its full validation and timed workloads.
+
+When preparing an upstream submission, copy the driver, CMake file, Dockerfile
+and metadata into `frameworks/doba` of the audited HttpArena checkout and run:
+
+```sh
+bash scripts/validate.sh doba
+```
+
+That validation includes HTTP probes on `127.0.0.2` and `127.0.0.160`, plus
+TLS 1.3 probes on `127.0.0.2` and `127.0.0.32`. The separately scheduled load
+runs must retain the full fleet and record errors, achieved rate and memory.
 
 For Docker, put the data and certificates under `./data` and `./certs`:
 
