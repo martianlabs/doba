@@ -325,6 +325,52 @@ int main() {
     res.ok_200();
     res.add_header("Content-Type", "text/plain").set_body("ok");
   });
+  // Compliance uses the same listener, parser and body/header APIs as every
+  // benchmark route. Do not give /spec a stricter parsing policy.
+  const auto spec_get = [](const request&, response& res) {
+    res.ok_200().add_header("Content-Type", "text/plain").set_body("spec ok");
+  };
+  http_server.add_route("GET", "/spec", spec_get);
+  http_server.add_route("HEAD", "/spec", spec_get);
+  const auto discard_body = [](const request& req) {
+    if (!req.has_body_reader()) return true;
+    std::array<std::byte, 4096> buffer{};
+    for (;;) {
+      const auto state = req.get_body_reader()->read(buffer);
+      if (state.has_error || (!state.complete && !state.produced)) return false;
+      if (state.complete) return true;
+    }
+  };
+  http_server.add_route("OPTIONS", "/spec",
+                        [discard_body](const request& req, response& res) {
+                          if (!discard_body(req)) {
+                            res.bad_request_400();
+                            return;
+                          }
+                          res.ok_200().add_header("Allow", "GET, HEAD, POST, OPTIONS");
+                        });
+  const auto echo_body = [](const request& req, response& res) {
+    res.ok_200().add_header("Content-Type", "application/octet-stream")
+        .set_body(req.get_body_reader());
+  };
+  http_server.add_route("POST", "/spec", echo_body);
+  // Resilience's body/framing attacks use /echo on the plaintext listener.
+  http_server.add_route("POST", "/echo", echo_body);
+  http_server.add_route("GET", "/", spec_get);
+  const auto echo_headers = [discard_body](const request& req, response& res) {
+    if (!discard_body(req)) {
+      res.bad_request_400();
+      return;
+    }
+    std::string body;
+    for (std::size_t index = 0; index < req.get_headers_length(); ++index) {
+      const auto header = req.get_header(index);
+      body.append(header.first).append(": ").append(header.second).push_back('\n');
+    }
+    res.ok_200().add_header("Content-Type", "text/plain").set_body(body);
+  };
+  http_server.add_route("GET", "/spec/headers", echo_headers);
+  http_server.add_route("POST", "/spec/headers", echo_headers);
   // Parse every value; HttpArena changes them to catch canned replies.
   const auto baseline_get = [](const request& req, response& res) {
     res.ok_200();
@@ -484,11 +530,7 @@ int main() {
       static_path ? static_path : "/data/static";
   tls_server.add_controller<static_file_server>("/static", static_root,
                                                 static_configuration);
-  tls_server.add_route("POST", "/echo", [](const request& req, response& res) {
-    res.ok_200();
-    res.add_header("Content-Type", "application/octet-stream")
-        .set_body(req.get_body_reader());
-  });
+  tls_server.add_route("POST", "/echo", echo_body);
 #endif
   http_server.start();
 #if DOBA_HTTPARENA_FULL

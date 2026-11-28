@@ -53,11 +53,16 @@ inventory test protects this audited set, not future upstream additions.
 | Method | Route | Reply |
 | --- | --- | --- |
 | GET | `/baseline11?a=13&b=42` | The query sum: `55`. TCP and TLS. |
+| GET/HEAD | `/spec` | `spec ok`, with GET headers and no body for HEAD. |
+| OPTIONS | `/spec` | 200 with `Allow: GET, HEAD, POST, OPTIONS`; consumes any body. |
+| POST | `/spec` | Binary echo through the ordinary body reader. |
+| GET/POST | `/spec/headers` | Parsed request headers, preserving repeated fields. |
 | POST | `/baseline11?a=13&b=42` | Query sum plus the decoded integer body. |
 | GET | `/pipeline` | Plain text `ok`. |
 | GET | `/delay/:ms` | Wait that many milliseconds, then echo the value. |
 | GET | `/json/:count?m=...` | Copy N dataset objects, calculate totals, serialize JSON and negotiate gzip. TCP and TLS. |
-| POST | `/echo` (TLS) | Echo the decoded body through doba's reader. |
+| POST | `/echo` | Echo the decoded body through doba's reader. TCP and TLS. |
+| GET | `/` | Small text response for resilience's hold/read probes. |
 | GET/HEAD | `/static/*` (TLS) | Built-in file server, shared cache and precompressed files. |
 
 The baseline parses every request. Bad integers and overflowing sums return
@@ -150,6 +155,71 @@ bash scripts/validate.sh doba
 That validation includes HTTP probes on `127.0.0.2` and `127.0.0.160`, plus
 TLS 1.3 probes on `127.0.0.2` and `127.0.0.32`. The separately scheduled load
 runs must retain the full fleet and record errors, achieved rate and memory.
+
+The entry also opts into HTTP/1.1 protocol compliance (`"spec": ["h1"]`)
+and resilience (`"resilience": true`). These publish separate quality results;
+neither changes the throughput composite. `/spec` uses the same HTTP policies,
+parser, router and body APIs as the measured routes. No special-case parsing or
+validation is installed for the probe. HTTP/1.1 compliance runs on port 8080;
+upstream does not require `/spec` on the HTTPS listener at 8081.
+
+After building the image, run the official quality suites in the HttpArena
+checkout:
+
+```sh
+SPEC_SKIP_BUILD=1 bash scripts/spec.sh doba
+RES_SKIP_BUILD=1 bash scripts/resilience.sh doba
+```
+
+The resilience runner creates a fresh resource-limited container for each
+attack. Use an isolated host with no other workloads. A smaller local smoke run
+can set `RES_MEM`, `RES_DURATION`, `RES_CONNS`, `RES_DECOMP_CONNS` and
+`RES_TLS_CONNS`, but its results are not comparable to the official host.
+The runner must see the Docker host's cgroups to record peak memory and CPU;
+a Docker Desktop client running in another WSL distribution may not see them.
+Check the memory-source diagnostics and measured memory before interpreting a
+report. No-endpoint, skipped and runner errors are not successful tests.
+
+This driver does not expose a `/parse` endpoint for application-level JSON,
+form, multipart or request-decompression attacks. Those attacks are reported
+as `no-endpoint`, not passed; incoming body parsing is not a feature provided
+by this benchmark adapter. HTTP framing and body-limit attacks use the real
+plaintext `/echo` handler. HTTP/2 and WebSocket attacks do not apply to this
+HTTP/1.1-only entry. See upstream [compliance](https://github.com/MDA2AV/HttpArena/blob/ce84005090fa98eedb8f6cc03aebad6a295d4340/site/content/docs/test-profiles/compliance/implementation.md)
+and [resilience](https://github.com/MDA2AV/HttpArena/blob/ce84005090fa98eedb8f6cc03aebad6a295d4340/site/content/docs/test-profiles/resilience/running.md)
+for the contracts and result interpretation.
+
+Local qualification on **2026-11-28**, with the updated driver built against
+`v0.1.0` and the pinned HttpArena revision above: `validate.sh` passed **85/85**
+checks. The official Spec runner, using Http11Probe `d50d818`, reported
+**156/159** scored checks passed, with 11 warnings. Its remaining findings were:
+
+| Probe ID | Observed behavior |
+| --- | --- |
+| `COMP-HOST-EMPTY-VALUE` | Empty Host accepted with 200. |
+| `COMP-HTTP10-DEFAULT-CLOSE` | HTTP/1.0 rejected with 400 and connection closed. |
+| `MAL-LONG-METHOD` | A 100 KB method rejected with 431 and connection closed. |
+
+These results describe existing parser behavior, not missing `/spec` handlers.
+The latter two match the library's HTTP/1.1-only and request-head-budget
+contracts. Resolving or disputing a probe finding needs a separate protocol
+review; the driver does not bypass the parser or change its limits to improve
+the Spec percentage. Local results are not published HttpArena results.
+
+The same local qualification ran all 29 resilience attacks selected for this
+HTTP/1.1 + TLS entry: **23/23 applicable attacks survived**, with **six
+`no-endpoint` results** for the `/parse` attacks listed above. No measured
+attack crashed, hung or OOM-killed the server. This was a reduced smoke run:
+1 GiB server cap, CPUs 0-1 for the server and 2-7 for the client, up to 8 seconds
+per attack, 256 held connections and 32 parser/TLS clients. Payload counts were
+also reduced. It is not evidence for the official host's default attack sizes
+or for the million-connection profiles.
+
+On Docker Desktop the local runner adapted only its metric readers to read
+`memory.current`, `memory.peak` and `cpu.stat` via `docker exec` inside the
+test container's cgroup namespace; the attack implementations and verdict
+classifier were unchanged. The highest recorded server peak was 138 MiB under
+`pipelining-flood`. That value applies only to this smoke configuration.
 
 For Docker, put the data and certificates under `./data` and `./certs`:
 

@@ -156,6 +156,67 @@ static void verify(uint16_t port) {
   for (auto& future : futures) future.get();
 }
 
+static void verify_spec(uint16_t port) {
+  peer connection(port);
+  connection.send(request("/spec"));
+  auto get = response(connection, true);
+  require(get.status == 200 && get.body == "spec ok" &&
+              get.headers.at("content-type") == "text/plain",
+          "Spec GET contract mismatch");
+  // A following pipelined response detects any bytes wrongly sent for HEAD.
+  connection.send("HEAD /spec HTTP/1.1\r\nHost: localhost\r\n\r\n" +
+                  request("/spec"));
+  std::string head;
+  while (!head.ends_with("\r\n\r\n")) {
+    auto byte = connection.receive(1);
+    require(!byte.empty() && head.size() < 16384, "Truncated Spec HEAD");
+    head += byte;
+  }
+  for (char& byte : head) {
+    byte = static_cast<char>(std::tolower(static_cast<unsigned char>(byte)));
+  }
+  require(head.starts_with("http/1.1 200 ") &&
+              head.find("\r\ncontent-length: 7\r\n") != std::string::npos &&
+              head.find("\r\ncontent-type: text/plain\r\n") != std::string::npos,
+          "Spec HEAD headers differ from GET");
+  expect_response(connection, 200, "spec ok", true);
+  connection.send("OPTIONS /spec HTTP/1.1\r\nHost: localhost\r\n"
+                  "Content-Length: 4\r\n\r\njunk" + request("/spec"));
+  auto options = response(connection, true);
+  require(options.status == 200 &&
+              options.headers.at("allow") == "GET, HEAD, POST, OPTIONS",
+          "Spec OPTIONS contract mismatch");
+  expect_response(connection, 200, "spec ok", true);
+  std::string binary;
+  for (int index = 0; index < 17000; ++index) {
+    binary.push_back(static_cast<char>(index % 256));
+  }
+  for (bool chunked : {false, true}) {
+    connection.send(post("/spec", binary, chunked));
+    auto echo = response(connection, true);
+    require(echo.status == 200 && echo.body == binary &&
+                echo.headers.at("content-type") == "application/octet-stream",
+            "Spec binary body was not echoed exactly");
+  }
+  connection.send("POST /spec HTTP/1.1\r\nHost: localhost\r\n"
+                  "Content-Length: 0\r\n\r\n");
+  expect_response(connection, 200, "", true);
+  for (const std::string method : {"GET", "POST"}) {
+    connection.send(method + " /spec/headers HTTP/1.1\r\nHost: localhost\r\n"
+                    "X-Probe: first\r\nX-Probe: second\r\n"
+                    "Content-Length: 4\r\n\r\njunk" + request("/spec"));
+    auto headers = response(connection, true);
+    require(headers.status == 200 &&
+                headers.headers.at("content-type") == "text/plain" &&
+                headers.body.find("X-Probe: first\n") != std::string::npos &&
+                headers.body.find("X-Probe: second\n") != std::string::npos,
+            "Spec header echo lost repeated fields");
+    expect_response(connection, 200, "spec ok", true);
+  }
+  connection.send(post("/echo", binary, true));
+  expect_response(connection, 200, binary, true);
+}
+
 // Exercise the held-connection wire contract at a small scale. Capacity and
 // memory at one million connections require the official load generators.
 static void verify_held(uint16_t port, uint16_t tls_port,
@@ -226,6 +287,10 @@ int main(int argc, char** argv) {
     require(std::chrono::duration<double>(clock::duration(1)).count() <= .0001,
             "A monotonic high-resolution clock is required");
     auto metadata = json::load(argv[2]);
+    require(metadata["spec"].items().size() == 1 &&
+                metadata["spec"].items().front().string() == "h1" &&
+                metadata["resilience"].boolean(),
+            "HttpArena quality suites are not enabled");
     std::set<std::string> names;
     for (const auto& name : metadata["tests"].items()) {
       names.insert(name.string());
@@ -301,6 +366,7 @@ int main(int argc, char** argv) {
         }
       }
       verify(port);
+      verify_spec(port);
       verify_held(port, tls_port,
                   argc == 3 ? folder / "server.crt" : fs::path{});
       require(!child.poll(), "Driver exited during validation");
