@@ -56,7 +56,16 @@ struct task_promise {
   // +=========================================================================+
   // | [>] final_suspend                                            ( public ) |
   // +-------------------------------------------------------------------------+
-  std::suspend_always final_suspend() noexcept { return {}; }
+  struct final_awaiter {
+    bool await_ready() const noexcept { return false; }
+    std::coroutine_handle<> await_suspend(
+        std::coroutine_handle<task_promise> handle) const noexcept {
+      const auto next = handle.promise().continuation;
+      return next ? next : std::noop_coroutine();
+    }
+    void await_resume() const noexcept {}
+  };
+  final_awaiter final_suspend() noexcept { return {}; }
   // +=========================================================================+
   // | [>] return_void                                              ( public ) |
   // +-------------------------------------------------------------------------+
@@ -71,7 +80,8 @@ struct task_promise {
   template <typename Aty>
   Aty&& await_transform(Aty&& awaiter) {
     if constexpr (std::is_same_v<std::remove_cvref_t<Aty>, yield_awaiter> ||
-                  std::is_same_v<std::remove_cvref_t<Aty>, sleep_awaiter>) {
+                  std::is_same_v<std::remove_cvref_t<Aty>, sleep_awaiter> ||
+                  std::is_same_v<std::remove_cvref_t<Aty>, task<void>>) {
       return std::forward<Aty>(awaiter);
     } else {
       throw std::logic_error("Unsupported task awaiter");
@@ -82,6 +92,7 @@ struct task_promise {
   // +-------------------------------------------------------------------------+
   std::exception_ptr error;
   task_scheduler scheduler;
+  std::coroutine_handle<> continuation{};
 };
 }  // namespace martianlabs::doba::common
 

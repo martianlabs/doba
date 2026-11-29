@@ -34,6 +34,23 @@ add_test(
   NAME doba_unit_tests
   COMMAND doba_unit_tests
 )
+set(middleware_diagnostics
+  "unused"
+  "A synchronous middleware chain cannot wrap an asynchronous handler"
+  "Synchronous global middleware cannot wrap an asynchronous route"
+  "Asynchronous middleware must return task"
+  "Synchronous middleware must return void"
+  "Middleware must take its continuation by value")
+foreach(case RANGE 0 5)
+  list(GET middleware_diagnostics ${case} diagnostic)
+  add_test(NAME doba_middleware_compile_${case}
+    COMMAND "${CMAKE_COMMAND}"
+      "-DCOMPILER=${CMAKE_CXX_COMPILER}" "-DMSVC_COMPILER=${MSVC}"
+      "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}" "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+      "-DCASE=${case}" "-DEXPECTED=${diagnostic}"
+      -P "${CMAKE_CURRENT_LIST_DIR}/protocol/http/common/middleware_compile.cmake")
+  set_tests_properties(doba_middleware_compile_${case} PROPERTIES TIMEOUT 60)
+endforeach()
 add_test(
   NAME doba_engine_concurrency_tests
   COMMAND doba_unit_tests

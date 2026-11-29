@@ -1,4 +1,14 @@
 set(_tls_wire_runners exercise processing_wire)
+add_executable(doba_tls_middleware middleware.cpp)
+target_link_libraries(doba_tls_middleware PRIVATE
+  doba_native_tools martianlabs::doba_tls OpenSSL::SSL)
+target_compile_definitions(doba_tls_middleware PRIVATE DOBA_TOOL_TLS=1)
+if(WIN32)
+  target_link_libraries(doba_tls_middleware PRIVATE ws2_32)
+endif()
+add_test(NAME doba_tls_middleware_tests COMMAND doba_tls_middleware
+  "${CMAKE_CURRENT_LIST_DIR}/cert.pem" "${CMAKE_CURRENT_LIST_DIR}/key.pem")
+set_tests_properties(doba_tls_middleware_tests PROPERTIES TIMEOUT 30)
 if(TARGET https_hello_world AND TARGET tls_echo)
   list(APPEND _tls_wire_runners examples_wire)
 endif()

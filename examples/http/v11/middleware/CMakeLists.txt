@@ -1,0 +1,2 @@
+add_executable(http_middleware main.cpp)
+target_link_libraries(http_middleware PRIVATE doba_headers)

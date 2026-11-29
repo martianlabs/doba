@@ -17,7 +17,7 @@
             "static-tls"],
   "completeness": {
     "routing": true,
-    "middleware": false,
+    "middleware": true,
     "request": true,
     "response": true
   },

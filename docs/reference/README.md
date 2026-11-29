@@ -162,6 +162,7 @@ The network environment headers are implementation details:
 - [protocol/http/common/method_names.h](protocol/http/common/method_names.md)
 - [protocol/http/common/query_parameter.h](protocol/http/common/query_parameter.md)
 - [protocol/http/common/router.h](protocol/http/common/router.md)
+- [protocol/http/common/middleware_chain.h](protocol/http/common/middleware_chain.md)
 - [protocol/http/common/router_match_result.h](protocol/http/common/router_match_result.md)
 - [protocol/http/common/status_codes.h](protocol/http/common/status_codes.md)
 - [protocol/http/common/target.h](protocol/http/common/target.md)

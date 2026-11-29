@@ -8,7 +8,8 @@
 
 **Header:** [include/common/task_awaiters.h](../../../include/common/task_awaiters.h)
 
-The two await operations supported by doba's tasks.
+The yield and sleep operations supported by doba's tasks. Tasks can also
+await child tasks; see [task](task.md).
 
 Use them inside a task adopted by `task_execution` or the HTTP engine. Their
 suspension hooks require the scheduler installed by that owner; constructing

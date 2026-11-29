@@ -70,6 +70,10 @@ class request_processor_async {
                           parameters_);
     execution_.emplace(std::move(work));
   }
+  template <typename Factory>
+  void start_pipeline(Factory&& factory) {
+    execution_.emplace(factory(request_, response_, parameters_));
+  }
   // +=========================================================================+
   // | [>] resume                                                   ( public ) |
   // +-------------------------------------------------------------------------+

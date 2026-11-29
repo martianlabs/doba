@@ -1,6 +1,9 @@
 FROM ubuntu:24.04 AS build
 
-ARG DOBA_REF=v0.1.0
+ARG DOBA_REF
+
+RUN test -n "$DOBA_REF" || \
+    (echo "Set DOBA_REF to a middleware-enabled doba tag or commit" >&2; exit 1)
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \

@@ -287,6 +287,8 @@ int main(int argc, char** argv) {
     require(std::chrono::duration<double>(clock::duration(1)).count() <= .0001,
             "A monotonic high-resolution clock is required");
     auto metadata = json::load(argv[2]);
+    require(metadata["completeness"]["middleware"].boolean(),
+            "The driver must expose doba's middleware-capable HTTP API");
     require(metadata["spec"].items().size() == 1 &&
                 metadata["spec"].items().front().string() == "h1" &&
                 metadata["resilience"].boolean(),

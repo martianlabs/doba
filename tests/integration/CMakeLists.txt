@@ -169,13 +169,14 @@ if(DOBA_BUILD_EXAMPLES)
   add_executable(doba_processing_examples helpers/processing_examples.cpp)
   target_link_libraries(doba_processing_examples PRIVATE doba_native_tools)
   add_dependencies(doba_processing_examples common_task_execution
-    http_processing_turns http_async_routes)
+    http_processing_turns http_async_routes http_middleware)
   if(WIN32)
     target_link_libraries(doba_processing_examples PRIVATE ws2_32)
   endif()
   add_test(NAME doba_processing_examples_tests COMMAND doba_processing_examples
     "$<TARGET_FILE:common_task_execution>"
-    "$<TARGET_FILE:http_processing_turns>" "$<TARGET_FILE:http_async_routes>")
+    "$<TARGET_FILE:http_processing_turns>" "$<TARGET_FILE:http_async_routes>"
+    "$<TARGET_FILE:http_middleware>")
   set_tests_properties(doba_processing_examples_tests PROPERTIES TIMEOUT 30)
 endif()
 

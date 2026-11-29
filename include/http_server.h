@@ -67,6 +67,17 @@ class http_server
   // +=========================================================================+
   // | [>] CONSTRUCTORs/DESTRUCTORs                                 ( public ) |
   // +-------------------------------------------------------------------------+
+  template <typename Chain>
+    requires(sizeof...(AUty) == 0 && std::constructible_from<ROty, Chain>)
+  http_server(typename TRty<ENty, protocol::http::v11::detail::engine_factory<
+                                      ENty, ROty>>::policies_type
+                  transport_configuration,
+              typename ENty::policies_type engine_configuration,
+              Chain middleware)
+      : http_server(std::move(transport_configuration),
+                    std::move(engine_configuration), std::tuple<>{},
+                    std::move(middleware)) {}
+
   explicit http_server(
       typename TRty<ENty,
                     protocol::http::v11::detail::engine_factory<ENty, ROty>>::
@@ -76,19 +87,23 @@ class http_server
       : http_server(std::move(transport_configuration),
                     std::move(engine_configuration), std::tuple<>{}) {}
 
+  template <typename... RouterArgs>
   explicit http_server(
       typename TRty<ENty,
                     protocol::http::v11::detail::engine_factory<ENty, ROty>>::
           policies_type transport_configuration,
       typename ENty::policies_type engine_configuration,
-      std::tuple<AUty...> authentication)
+      std::tuple<AUty...> authentication, RouterArgs&&... router_args)
       : server<ENty,
-               TRty<ENty,
-                    protocol::http::v11::detail::engine_factory<ENty, ROty>>>{
-            std::move(transport_configuration),
-            protocol::http::v11::detail::make_engine_factory<ENty>(
-                std::move(engine_configuration), this->router_)},
-        authentication_(std::move(authentication)) {
+               TRty<ENty, protocol::http::v11::detail::engine_factory<
+                              ENty, ROty>>>{std::move(transport_configuration),
+                                            protocol::http::v11::detail::
+                                                make_engine_factory<ENty>(
+                                                    std::move(
+                                                        engine_configuration),
+                                                    this->router_)},
+        authentication_(std::move(authentication)),
+        router_(std::forward<RouterArgs>(router_args)...) {
     // +-----------------------------------------------------------------------+
     // | Let's set 'on_starting' callback that will be used to start the date  |
     // | server when the HTTP server starts.                                   |
@@ -120,6 +135,36 @@ class http_server
     });
   }
   ~http_server() { this->stop(); }
+  template <typename Hty, typename... Mty>
+    requires protocol::http::detail::router_handler_lambda<Hty>
+  http_server& add_route(std::string_view method, std::string_view route,
+                         Hty handler,
+                         protocol::http::middleware_chain<Mty...> middleware) {
+    std::lock_guard<std::mutex> lock(registration_mutex_);
+    if (registration_closed_)
+      throw std::runtime_error("Cannot add route when the server is running");
+    router_.add(method, route, std::move(handler), std::move(middleware));
+    return *this;
+  }
+
+  template <typename Aty, typename Hty, typename... Mty>
+    requires protocol::http::detail::router_handler_lambda<Hty> &&
+             (std::same_as<Aty, AUty> || ...)
+  http_server& add_route(std::string_view method, std::string_view route,
+                         Hty handler,
+                         protocol::http::middleware_chain<Mty...> middleware) {
+    static_assert(
+        (std::size_t{0} + ... + std::size_t{std::same_as<Aty, AUty>}) == 1,
+        "An authentication provider type must be unique");
+    std::lock_guard<std::mutex> lock(registration_mutex_);
+    if (registration_closed_)
+      throw std::runtime_error("Cannot add route when the server is running");
+    const auto& provider = std::get<Aty>(authentication_);
+    router_.add(
+        method, route, std::move(handler), std::move(middleware),
+        [&provider](const RQty& req) { return provider.authenticate(req); });
+    return *this;
+  }
   // +=========================================================================+
   // | [>] add_route                                                ( public ) |
   // +-------------------------------------------------------------------------+

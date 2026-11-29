@@ -21,6 +21,10 @@ set(
   "${CMAKE_CURRENT_LIST_DIR}/../../../../include"
   CACHE PATH "Path to the doba include directory"
 )
+if(NOT EXISTS "${DOBA_INCLUDE_DIR}/protocol/http/common/middleware_chain.h")
+  message(FATAL_ERROR
+    "This adapter declares middleware completeness and requires middleware-enabled doba headers. Select a matching release or commit; v0.1.0 is insufficient.")
+endif()
 
 find_package(
   Threads

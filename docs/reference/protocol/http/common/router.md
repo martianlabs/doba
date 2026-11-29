@@ -184,3 +184,17 @@ Returns a comma-separated string of allowed HTTP methods for the given path.
 **Returns:** A value of type `std::string`.
 
 **Source:** [include/protocol/http/common/router.h](../../../../../include/protocol/http/common/router.h)
+
+<a id="static-middleware"></a>
+
+## <a href="../../../../../resources/docs/reference/entry-accent.svg#gh-light-mode-only"><img src="../../../../../resources/docs/reference/entry-accent.svg" alt="" width="4" height="20"></a><a href="../../../../../resources/docs/reference/entry-accent-dark.svg#gh-dark-mode-only"><img src="../../../../../resources/docs/reference/entry-accent-dark.svg" alt="" width="4" height="20"></a> Static middleware
+
+The optional third template parameter is `middleware_chain<>` by default. A
+nonempty chain is supplied to `explicit router(Chain)`. A chain requiring
+configuration does not require a default constructor.
+
+`add(method, route, handler, chain, authenticate = {})` composes route middleware.
+The optional authentication callback runs inside the route chain. Controller
+registration supports the corresponding `routes.add(method, route, member, chain)`
+overload. Existing registration rollback applies if controller registration fails.
+See [middleware_chain](middleware_chain.md) for the full contract.

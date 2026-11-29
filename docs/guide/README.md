@@ -21,3 +21,5 @@ you came for.
    transport.
 6. [Limits and operation](06-limits-and-operation.md) - set boundaries and
    keep the server in shape.
+7. [Middleware](07-middleware.md) - compose synchronous and asynchronous behavior
+   globally or around individual routes.

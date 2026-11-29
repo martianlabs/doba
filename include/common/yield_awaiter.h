@@ -42,9 +42,10 @@ struct yield_awaiter {
   // | [>] await_suspend                                            ( public ) |
   // +-------------------------------------------------------------------------+
   template <typename Pty>
-  void await_suspend(std::coroutine_handle<Pty> handle) const {
+  void await_suspend(std::coroutine_handle<Pty> handle) const noexcept {
     const auto scheduler = handle.promise().scheduler;
-    scheduler.post(scheduler.owner);
+    scheduler.suspend(scheduler.owner, handle,
+                      std::chrono::steady_clock::time_point{}, false);
   }
   // +=========================================================================+
   // | [>] await_resume                                             ( public ) |

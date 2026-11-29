@@ -45,7 +45,8 @@ Linux and Windows. Neither transport supplies an application executor. The
 [processing-turn example](http/v11/processing_turns/README.md) demonstrates
 concurrent handlers through the single HTTP engine using an in-memory adapter.
 Linux and Windows TCP supply these turns natively; see
-[async_routes](http/v11/async_routes/README.md). TLS forwards them too; the
+[async_routes](http/v11/async_routes/README.md). For global and per-route
+composition, see [middleware](http/v11/middleware/README.md). TLS forwards them too; the
 [HTTPS example](http/v11/https_hello_world/README.md) includes an async route.
 A separate executor is not part of the engine interface.
 

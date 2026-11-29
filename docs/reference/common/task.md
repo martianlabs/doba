@@ -54,9 +54,23 @@ its explicit constructor taking promise_type&.
 ## <a href="../../../resources/docs/reference/entry-accent.svg#gh-light-mode-only"><img src="../../../resources/docs/reference/entry-accent.svg" alt="" width="4" height="20"></a><a href="../../../resources/docs/reference/entry-accent-dark.svg#gh-dark-mode-only"><img src="../../../resources/docs/reference/entry-accent-dark.svg" alt="" width="4" height="20"></a> promise_type
 
 An alias for [task_promise](promise_type.md), declared in its own header.
-The promise captures errors and keeps the completed frame suspended until
-task_execution releases it.
+The promise captures errors. A completed root frame remains suspended until
+task_execution releases it; a completed child is released by its parent's awaiter.
+
+<a id="awaiting-a-child-task"></a>
+
+## <a href="../../../resources/docs/reference/entry-accent.svg#gh-light-mode-only"><img src="../../../resources/docs/reference/entry-accent.svg" alt="" width="4" height="20"></a><a href="../../../resources/docs/reference/entry-accent-dark.svg#gh-dark-mode-only"><img src="../../../resources/docs/reference/entry-accent-dark.svg" alt="" width="4" height="20"></a> Awaiting a child task
+
+```cpp
+awaiter operator co_await() && noexcept;
+```
 
 Handlers use yield() and sleep_for() from [task_awaiters.h](task_awaiters.md).
+They can also await a child `task<void>` with `co_await child()` or
+`co_await std::move(value)`. Ownership moves into the parent's awaiter. The child
+inherits its scheduler, and completion returns control to the parent without an
+extra processing turn. A child exception is rethrown at the parent's await
+expression. Destroying the parent destroys any suspended child recursively.
+An empty moved-from child throws `std::invalid_argument` when awaited.
 The execution owner reports readiness, deadlines and errors to the HTTP
 processor.

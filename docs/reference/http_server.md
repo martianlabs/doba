@@ -173,3 +173,19 @@ Constructs and registers controller `CTty` with the forwarded arguments.
 **Errors:** Throws `std::runtime_error` if registration has closed because the server is running. Router or controller construction errors may propagate.
 
 **Source:** [include/http_server.h](../../include/http_server.h)
+
+<a id="static-middleware"></a>
+
+## <a href="../../resources/docs/reference/entry-accent.svg#gh-light-mode-only"><img src="../../resources/docs/reference/entry-accent.svg" alt="" width="4" height="20"></a><a href="../../resources/docs/reference/entry-accent-dark.svg#gh-dark-mode-only"><img src="../../resources/docs/reference/entry-accent-dark.svg" alt="" width="4" height="20"></a> Static middleware
+
+`add_route(method, route, handler, middleware_chain{...})` composes middleware
+around a route. `add_route<Provider>(method, route, handler, chain)` retains
+authentication inside that chain. Registration is rejected while running,
+just like existing route overloads.
+
+A router configured as `router<Request, Response, Chain>` accepts its global
+chain through `http_server(transport_configuration, engine_configuration, chain)`
+when there are no authentication providers, or through
+`http_server(transport_configuration, engine_configuration, authentication_tuple, chain)`
+when providers are present. Existing constructors and custom routers remain
+supported. See the [middleware reference](protocol/http/common/middleware_chain.md).

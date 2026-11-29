@@ -301,6 +301,7 @@ if(
   add_subdirectory(
     ${CMAKE_CURRENT_LIST_DIR}/examples/http/v11/async_routes
   )
+  add_subdirectory(examples/http/v11/middleware)
   add_subdirectory(
     ${CMAKE_CURRENT_LIST_DIR}/examples/http/v11/custom_http_request
   )

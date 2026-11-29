@@ -70,6 +70,33 @@ class task {
     return std::exchange(handle_, {});
   }
 
+  // Awaiting transfers ownership of the child frame to the parent awaiter.
+  // Only rvalues can be awaited, preventing two parents from owning one task.
+  struct awaiter {
+    handle_type handle;
+    explicit awaiter(handle_type value) noexcept : handle(value) {}
+    awaiter(const awaiter&) = delete;
+    awaiter(awaiter&& other) noexcept
+        : handle(std::exchange(other.handle, {})) {}
+    ~awaiter() {
+      if (handle) handle.destroy();
+    }
+    bool await_ready() const noexcept { return !handle || handle.done(); }
+    std::coroutine_handle<> await_suspend(handle_type parent) noexcept {
+      handle.promise().scheduler = parent.promise().scheduler;
+      handle.promise().continuation = parent;
+      return handle;
+    }
+    void await_resume() const {
+      if (!handle) throw std::invalid_argument("Empty child task");
+      if (handle.promise().error)
+        std::rethrow_exception(handle.promise().error);
+    }
+  };
+  awaiter operator co_await() && noexcept {
+    return awaiter{std::exchange(handle_, {})};
+  }
+
  private:
   // +=========================================================================+
   // | [>] ATTRIBUTEs                                              ( private ) |

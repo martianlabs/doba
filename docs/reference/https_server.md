@@ -87,3 +87,10 @@ An invalid ALPN token is rejected by the HTTPS constructor itself. Credential
 loading is deferred to transport construction on first start; if that
 construction throws, create a new server after correcting the credentials.
 The consumed construction arguments are not restored for another attempt.
+
+For a router with a global `middleware_chain`, the no-authentication form accepts
+the chain as the third constructor argument. With providers, pass the chain after
+the existing authentication tuple. These forms preserve the same ALPN validation
+and credential-loading lifecycle. Route middleware uses the inherited
+`add_route(method, path, handler, chain)` overloads. See the
+[middleware reference](protocol/http/common/middleware_chain.md).

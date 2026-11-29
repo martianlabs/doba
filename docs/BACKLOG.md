@@ -91,8 +91,8 @@ Git history. "Verification pending" requires a run on the relevant revision.
 QA2's initial fuzzing delivery is complete: HTTP and chunked harnesses,
 corpus, sanitizers, CI budgets and reproduction evidence are in
 [tests/fuzz](../tests/fuzz/README.md). Broader targets or longer recurring
-campaigns need separate scope. P3 is archived until a concrete middleware
-composition use case is selected. P2 is outside library scope: applications
+campaigns need separate scope. P3 is implemented as statically composed HTTP
+middleware; see the middleware reference and its tests. P2 is outside library scope: applications
 handle logging, and doba provides no logger.
 
 Native runners use repository C++ and CMake; TLS interoperability and example
@@ -329,7 +329,7 @@ qualified revision.
 </h2>
 
 F2 and P4-P8 are future work, outside the first beta. P2 is outside library
-scope; P3 is archived until a concrete composition use case exists.
+scope; P3 is covered by statically composed HTTP middleware.
 
 <a name="f2-compression-and-gzip"></a>
 <h3>

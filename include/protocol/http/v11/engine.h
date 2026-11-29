@@ -37,8 +37,8 @@
 #include <utility>
 
 #include "protocol/contracts.h"
+#include "protocol/http/common/auth/apply.h"
 #include "protocol/http/common/header_names.h"
-#include "protocol/http/common/headers/www_authenticate.h"
 #include "protocol/http/common/method_names.h"
 #include "protocol/http/common/router.h"
 #include "protocol/http/common/router_match_result.h"
@@ -148,6 +148,36 @@ class engine {
   using async_processor = detail::request_processor_async<RQty, RSty>;
   using entry_type = detail::pending_response<RQty, RSty>;
   using queue_type = std::deque<entry_type>;
+  static constexpr bool global_async = [] {
+    if constexpr (requires { typename ROty::middleware_type; })
+      return ROty::middleware_type::template asynchronous<RQty, RSty>;
+    else
+      return false;
+  }();
+
+  static constexpr bool global_sync = [] {
+    if constexpr (requires { typename ROty::middleware_type; })
+      return !ROty::middleware_type::empty && !global_async;
+    else
+      return false;
+  }();
+
+  common::task<void> execute_async_terminal(
+      const RQty& request, RSty& response,
+      router_match_result<RQty, RSty> match,
+      std::shared_ptr<void>& parameters) {
+    if (authenticate(match, request, response)) {
+      if (match.async_handler)
+        return (*match.async_handler)(request, response);
+      else if (match.async_parametrized_handler)
+        return match.async_parametrized_handler->invoke(
+            request, response, request.get_absolute_path(), parameters);
+      else
+        sync_processor::execute(router_, request, response, match);
+    }
+    return completed_terminal();
+  }
+  static common::task<void> completed_terminal() { co_return; }
   // +=========================================================================+
   // | [>] process_input                                           ( private ) |
   // +-------------------------------------------------------------------------+
@@ -185,7 +215,8 @@ class engine {
         match =
             router_.match(request.get_method(), request.get_absolute_path());
       }
-      if (match.async_handler || match.async_parametrized_handler) {
+      if (global_async || match.async_handler ||
+          match.async_parametrized_handler) {
         auto& entry = decoding_ ? *decoding_ : append();
         decoding_ = nullptr;
         --budget;
@@ -193,8 +224,18 @@ class engine {
             std::make_unique<async_processor>(decoder_, std::move(request));
         bool failed = false;
         try {
-          if (authenticate(match, entry.handler->request(),
-                           entry.handler->response())) {
+          if constexpr (global_async) {
+            entry.handler->start_pipeline(
+                [this, match](const RQty& req, RSty& res, auto& parameters) {
+                  return router_.middleware().invoke_async(
+                      req, res, [this, match, &req, &res, &parameters] {
+                        return execute_async_terminal(req, res, match,
+                                                      parameters);
+                      });
+                });
+            entry.handler->resume(clock::now());
+          } else if (authenticate(match, entry.handler->request(),
+                                  entry.handler->response())) {
             entry.handler->start(match);
             entry.handler->resume(clock::now());
           }
@@ -212,8 +253,14 @@ class engine {
         bool close = request.wants_connection_close();
         auto response = decoder_.make_response(response_head_, response_body_);
         try {
-          if (authenticate(match, request, response)) {
-            sync_processor::execute(router_, request, response, match);
+          if constexpr (global_sync) {
+            router_.middleware().invoke(request, response, [&] {
+              if (authenticate(match, request, response))
+                sync_processor::execute(router_, request, response, match);
+            });
+          } else if constexpr (!global_async) {
+            if (authenticate(match, request, response))
+              sync_processor::execute(router_, request, response, match);
           }
         } catch (...) {
           close = true;
@@ -461,31 +508,7 @@ class engine {
   static bool authenticate(const router_match_result<RQty, RSty>& match,
                            const RQty& request, RSty& response) {
     if (!match.authenticate || !*match.authenticate) return true;
-    const auto result = (*match.authenticate)(request);
-    if (result.status == auth::authentication_status::kAccepted) return true;
-    if ((!result.challenge.empty() &&
-         !http::headers::www_authenticate::check(result.challenge)) ||
-        (result.status == auth::authentication_status::kUnauthenticated &&
-         result.challenge.find_first_not_of(" \t,") == std::string::npos)) {
-      throw std::invalid_argument("Invalid authentication challenge");
-    }
-    switch (result.status) {
-      case auth::authentication_status::kInvalidRequest:
-        response.bad_request_400();
-        break;
-      case auth::authentication_status::kUnauthenticated:
-        response.unauthorized_401();
-        break;
-      case auth::authentication_status::kForbidden:
-        response.forbidden_403();
-        break;
-      default:
-        throw std::invalid_argument("Invalid authentication result");
-    }
-    if (!result.challenge.empty()) {
-      response.set_header(header_names::kWwwAuthenticate, result.challenge);
-    }
-    return false;
+    return auth::apply(*match.authenticate, request, response);
   }
   // +=========================================================================+
   // | [>] build_error_response                                    ( private ) |

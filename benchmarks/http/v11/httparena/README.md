@@ -221,18 +221,19 @@ test container's cgroup namespace; the attack implementations and verdict
 classifier were unchanged. The highest recorded server peak was 138 MiB under
 `pipelining-flood`. That value applies only to this smoke configuration.
 
-For Docker, put the data and certificates under `./data` and `./certs`:
+For Docker, put the data and certificates under `./data` and `./certs` and set
+`DOBA_REF` to a published tag or commit containing middleware support:
 
 ```sh
-docker build --build-arg DOBA_REF=v0.1.0 --tag doba-httparena-http-v11 benchmarks/http/v11/httparena
+docker build --build-arg DOBA_REF="$DOBA_REF" --tag doba-httparena-http-v11 benchmarks/http/v11/httparena
 docker run --rm --publish 8080:8080 --publish 8081:8081 \
   --mount type=bind,src="$PWD/data",dst=/data,readonly \
   --mount type=bind,src="$PWD/certs",dst=/certs,readonly doba-httparena-http-v11
 ```
 
-Docker fetches `v0.1.0` from GitHub by default. The tag must exist before
-building the image. Use `--build-arg DOBA_REF=<tag-or-commit>` to try another
-published revision. Local library edits need the local build above.
+Docker requires an explicit `DOBA_REF` and fetches it from GitHub. The reference
+must exist before building the image. Local library edits need the local build
+above; `v0.1.0` does not include the middleware API required by this adapter.
 
 For a published benchmark, take the adapter files from the same tag as the
 library: Docker copies `main.cpp` and `CMakeLists.txt` from your build context.
@@ -287,3 +288,29 @@ The saved pre-async `original` build uses the same compiler and Release flags.
 
 The older transport-rewrite runs in `out/transport-linux/minimal/` are a
 separate comparison. Keep their numbers separate too.
+
+<a name="middleware-completeness"></a>
+<h2>
+  <a href="../../../../resources/benchmarks/http/v11/httparena/h2-middleware-completeness.svg#gh-light-mode-only">
+    <img src="../../../../resources/benchmarks/http/v11/httparena/h2-middleware-completeness.svg" alt="Middleware completeness">
+  </a>
+  <a href="../../../../resources/benchmarks/http/v11/httparena/h2-middleware-completeness-dark.svg#gh-dark-mode-only">
+    <img src="../../../../resources/benchmarks/http/v11/httparena/h2-middleware-completeness-dark.svg" alt="Middleware completeness">
+  </a>
+</h2>
+
+This adapter uses doba's HTTP server and router, which expose statically composed
+global and route middleware. Its metadata declares all four completeness axes.
+No artificial middleware is installed in measured handlers: HttpArena assesses
+this axis from the available API. See the
+[middleware reference](../../../../docs/reference/protocol/http/common/middleware_chain.md).
+The declaration remains subject to upstream review.
+
+Set `DOBA_REF` to the published tag or immutable commit containing middleware
+before building the Docker image. There is no default reference. The adapter
+rejects include trees without the middleware header: `v0.1.0` cannot substantiate
+the new completeness declaration. Publish the matching library revision before
+submitting this adapter upstream.
+Before that submission, pin the Dockerfile's default `DOBA_REF` to the published
+immutable revision and verify a build without arguments; HttpArena does not pass
+a doba-specific ref. The current explicit-ref requirement is a development guard.

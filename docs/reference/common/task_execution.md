@@ -55,12 +55,12 @@ coroutine body. An engine must use a fresh monotonic snapshot before resuming.
 Tests can check the exact eligibility boundary using the reported deadline
 without sleeping. A new sleep is always computed from the real clock.
 
-Completed frames remain at final suspension until cancellation or destruction.
+Completed root frames remain at final suspension until cancellation or destruction.
 Their parameters and exception remain owned, so the caller can finish handling
 the result before releasing the frame. Cancellation destroys local objects and parameters;
 it does not resume the body or execute code after the suspended await.
 
-The local scheduler callbacks only update readiness/deadline inside the
+The local scheduler callbacks update the suspended handle and readiness/deadline inside the
 current resume call. They neither queue the handle nor run application work.
 The caller must remove its own pending turn/timer registrations before
 destroying the owner. `ready()` and `deadline()` are mutually exclusive.
