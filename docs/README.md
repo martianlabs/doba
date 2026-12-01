@@ -1,9 +1,11 @@
 <a name="doba-documentation"></a>
 <h1>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../resources/readme/documentation/h1-doba-documentation-dark.svg">
+  <a href="../resources/readme/documentation/h1-doba-documentation.svg#gh-light-mode-only">
     <img src="../resources/readme/documentation/h1-doba-documentation.svg" alt="doba documentation">
-  </picture>
+  </a>
+  <a href="../resources/readme/documentation/h1-doba-documentation-dark.svg#gh-dark-mode-only">
+    <img src="../resources/readme/documentation/h1-doba-documentation-dark.svg" alt="doba documentation">
+  </a>
 </h1>
 
 Orbit turns the Markdown in [content](content/overview/index.md) into doba's
@@ -12,10 +14,12 @@ all have a place here.
 
 <a name="build-and-preview"></a>
 <h2>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../resources/readme/documentation/h2-build-and-preview-dark.svg">
+  <a href="../resources/readme/documentation/h2-build-and-preview.svg#gh-light-mode-only">
     <img src="../resources/readme/documentation/h2-build-and-preview.svg" alt="Build and preview">
-  </picture>
+  </a>
+  <a href="../resources/readme/documentation/h2-build-and-preview-dark.svg#gh-dark-mode-only">
+    <img src="../resources/readme/documentation/h2-build-and-preview-dark.svg" alt="Build and preview">
+  </a>
 </h2>
 
 Node.js 22 or newer is required only for authoring the website. C++ library
@@ -41,10 +45,12 @@ complete reproduction and included-example checks.
 
 <a name="reproduce-from-github"></a>
 <h2>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../resources/readme/documentation/h2-reproduce-from-github-dark.svg">
+  <a href="../resources/readme/documentation/h2-reproduce-from-github.svg#gh-light-mode-only">
     <img src="../resources/readme/documentation/h2-reproduce-from-github.svg" alt="Reproduce from GitHub">
-  </picture>
+  </a>
+  <a href="../resources/readme/documentation/h2-reproduce-from-github-dark.svg#gh-dark-mode-only">
+    <img src="../resources/readme/documentation/h2-reproduce-from-github-dark.svg" alt="Reproduce from GitHub">
+  </a>
 </h2>
 
 Want the docs for a particular revision? Once these tools are committed and
@@ -71,10 +77,12 @@ as a preview. They are useful for authoring, not as evidence of a published revi
 
 <a name="include-code-from-its-source"></a>
 <h2>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../resources/readme/documentation/h2-include-code-from-its-source-dark.svg">
+  <a href="../resources/readme/documentation/h2-include-code-from-its-source.svg#gh-light-mode-only">
     <img src="../resources/readme/documentation/h2-include-code-from-its-source.svg" alt="Include code from its source">
-  </picture>
+  </a>
+  <a href="../resources/readme/documentation/h2-include-code-from-its-source-dark.svg#gh-dark-mode-only">
+    <img src="../resources/readme/documentation/h2-include-code-from-its-source-dark.svg" alt="Include code from its source">
+  </a>
 </h2>
 
 The whole example:
@@ -103,10 +111,12 @@ every manually authored C++ block in the documentation has been compiled.
 
 <a name="trace-and-verify-an-update"></a>
 <h2>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../resources/readme/documentation/h2-trace-and-verify-an-update-dark.svg">
+  <a href="../resources/readme/documentation/h2-trace-and-verify-an-update.svg#gh-light-mode-only">
     <img src="../resources/readme/documentation/h2-trace-and-verify-an-update.svg" alt="Trace and verify an update">
-  </picture>
+  </a>
+  <a href="../resources/readme/documentation/h2-trace-and-verify-an-update-dark.svg#gh-dark-mode-only">
+    <img src="../resources/readme/documentation/h2-trace-and-verify-an-update-dark.svg" alt="Trace and verify an update">
+  </a>
 </h2>
 
 Each output contains:
@@ -147,10 +157,12 @@ files; optional externally hosted fonts are not bundled in that hash.
 
 <a name="github-actions"></a>
 <h2>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../resources/readme/documentation/h2-github-actions-dark.svg">
+  <a href="../resources/readme/documentation/h2-github-actions.svg#gh-light-mode-only">
     <img src="../resources/readme/documentation/h2-github-actions.svg" alt="GitHub Actions">
-  </picture>
+  </a>
+  <a href="../resources/readme/documentation/h2-github-actions-dark.svg#gh-dark-mode-only">
+    <img src="../resources/readme/documentation/h2-github-actions-dark.svg" alt="GitHub Actions">
+  </a>
 </h2>
 
 The Documentation workflow verifies pull requests and builds on relevant changes
@@ -169,10 +181,12 @@ npm --prefix docs run verify:artifact -- <absolute-path-to-webpage/dist/doba/doc
 
 <a name="write"></a>
 <h2>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../resources/readme/documentation/h2-write-dark.svg">
+  <a href="../resources/readme/documentation/h2-write.svg#gh-light-mode-only">
     <img src="../resources/readme/documentation/h2-write.svg" alt="Write">
-  </picture>
+  </a>
+  <a href="../resources/readme/documentation/h2-write-dark.svg#gh-dark-mode-only">
+    <img src="../resources/readme/documentation/h2-write-dark.svg" alt="Write">
+  </a>
 </h2>
 
 - Edit **content/**. Use one level-one text heading per page.
@@ -190,10 +204,12 @@ documentation are maintained here, with no second documentation tree.
 
 <a name="publish-a-static-build"></a>
 <h2>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../resources/readme/documentation/h2-publish-a-static-build-dark.svg">
+  <a href="../resources/readme/documentation/h2-publish-a-static-build.svg#gh-light-mode-only">
     <img src="../resources/readme/documentation/h2-publish-a-static-build.svg" alt="Publish a static build">
-  </picture>
+  </a>
+  <a href="../resources/readme/documentation/h2-publish-a-static-build-dark.svg#gh-dark-mode-only">
+    <img src="../resources/readme/documentation/h2-publish-a-static-build-dark.svg" alt="Publish a static build">
+  </a>
 </h2>
 
 For a path prefix:
@@ -209,10 +225,12 @@ No hosting account, credentials or runtime server are required by the site.
 
 <a name="external-entry-points"></a>
 <h2>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../resources/readme/documentation/h2-external-entry-points-dark.svg">
+  <a href="../resources/readme/documentation/h2-external-entry-points.svg#gh-light-mode-only">
     <img src="../resources/readme/documentation/h2-external-entry-points.svg" alt="External entry points">
-  </picture>
+  </a>
+  <a href="../resources/readme/documentation/h2-external-entry-points-dark.svg#gh-dark-mode-only">
+    <img src="../resources/readme/documentation/h2-external-entry-points-dark.svg" alt="External entry points">
+  </a>
 </h2>
 
 Repository links point to canonical content sources. After selecting a
