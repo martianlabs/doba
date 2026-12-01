@@ -8,9 +8,11 @@
   </a>
 </h1>
 
-Orbit turns the Markdown in [content](content/overview/index.md) into doba's
-website documentation. Protocol engines, transports and your own extensions
-all have a place here.
+Orbit turns our Markdown and examples into doba's docs. Protocols, transports
+and your own extensions all have a place here.
+
+Read the [guide](content/learn/index.md), browse the
+[reference](content/reference/index.md), or make yourself at home below.
 
 <a name="build-and-preview"></a>
 <h2>
@@ -22,8 +24,7 @@ all have a place here.
   </a>
 </h2>
 
-Node.js 22 or newer is required only for authoring the website. C++ library
-consumers do not need Node.js or npm. From the repository root:
+Grab the Node.js version in **.node-version**, then run these from the repo root:
 
 ```sh
 npm --prefix docs ci
@@ -33,15 +34,11 @@ npm --prefix docs test
 npm --prefix docs run dev
 ```
 
-Open the printed local URL. The loopback preview server rebuilds when content,
-theme or example sources change. Publication builds live in **out/docs**;
-the preview uses its own **out/docs-preview** directory. Generated files are
-not committed. Restart the preview after changing the generator or navigation
-configuration.
+Open the URL printed in your terminal. Edit a page and the preview rebuilds.
+Restart it after changing the generator or navigation.
 
-For reproducible release builds, use the exact Node.js version recorded in
-**.node-version**. Git, npm and CMake with a C++20 compiler are required for the
-complete reproduction and included-example checks.
+You'll also need Git, CMake and a C++20 compiler for the full checks.
+Generated website files go in **out/docs**; keep them out of Git.
 
 <a name="reproduce-from-github"></a>
 <h2>
@@ -53,27 +50,19 @@ complete reproduction and included-example checks.
   </a>
 </h2>
 
-Want the docs for a particular revision? Once these tools are committed and
-pushed, run:
+Need the docs for a particular version? Pick a commit, tag or branch that
+includes these tools:
 
 ```sh
 npm --prefix docs run reproduce -- --ref <full-commit-SHA> --base /doba/docs/
 ```
 
-A tag or branch can also be supplied. The command resolves it once to a full
-commit SHA, obtains a separate detached checkout under **out/docs-reproductions**,
-installs the locked dependencies with `npm ci --ignore-scripts`, and runs the
-release build, site checks, included C++ example checks and documentation tests.
-The final message identifies the verified output directory, commit and content
-SHA-256. Use that full SHA when reproducing the result later.
+The command fetches that version, builds the docs and runs the checks. It
+prints where the files landed and which commit it used. Keep that commit ID
+if you want to rebuild the same version later.
 
-The selected revision brings its generator, content, snippets, dependencies
-and theme with it. An older revision without these tools needs its own build
-setup; mixing revisions would give you a different result.
-
-Publication builds require a clean checkout and the pinned Node version.
-Normal `build` and `dev` commands allow local changes and identify their output
-as a preview. They are useful for authoring, not as evidence of a published revision.
+Release builds need a clean checkout and the Node.js version in **.node-version**.
+Use `build` and `dev` while you're still editing.
 
 <a name="include-code-from-its-source"></a>
 <h2>
@@ -85,29 +74,26 @@ as a preview. They are useful for authoring, not as evidence of a published revi
   </a>
 </h2>
 
-The whole example:
+Use code straight from [the custom protocol example](content/examples/protocol/custom_protocol/index.md):
 
 ```text
 <!-- include-source: examples/protocol/custom_protocol/main.cpp -->
 ```
 
-Or a named region:
+Only need one part? Give it a name:
 
 ```text
 <!-- include-source: examples/protocol/custom_protocol/main.cpp#compose-server -->
 ```
 
-Use `// docs:begin compose-server` and `// docs:end compose-server` in the C++
-file. Region markers are omitted from the rendered fragment. Missing, empty,
-duplicate, mismatched and unclosed regions fail generation. Inserting unrelated
-lines does not change which region is included. Code indentation is preserved,
-including whitespace inside C++ raw string literals.
+Wrap that part with `// docs:begin compose-server` and
+`// docs:end compose-server` in the C++ file. The markers stay out of the
+page, and the name keeps working when you add lines elsewhere.
 
-Register each included C++ file and its compilation target in
-**snippets.config.mjs**. `check:examples` compiles the corresponding complete
-programs. Configured deterministic examples are also executed and checked;
-network listeners are not launched by this check. This does not claim that
-every manually authored C++ block in the documentation has been compiled.
+Add each included C++ file and its CMake target to **snippets.config.mjs**.
+`check:examples` builds the complete examples and runs those with a configured
+output check. Network servers aren't started automatically.
+Handwritten snippets still need a review.
 
 <a name="trace-and-verify-an-update"></a>
 <h2>
@@ -119,16 +105,7 @@ every manually authored C++ block in the documentation has been compiled.
   </a>
 </h2>
 
-Each output contains:
-
-- **build-info.json**: source commit, local-change status, build mode, Node
-  version, base path, normalized input hashes and included-snippet origins.
-- **artifact-integrity.json**: SHA-256 for every output file and the combined
-  content hash. It detects changed, missing and additional files; it is an
-  integrity record, not a signed attestation.
-- Source links pointing to the same commit, rather than a moving branch.
-
-For a local release checkout:
+Ready to check an update? From a clean checkout:
 
 ```sh
 npm --prefix docs ci --ignore-scripts
@@ -139,21 +116,17 @@ npm --prefix docs test
 npm --prefix docs run verify:artifact
 ```
 
-Retain the previous artifact's **build-info.json** before rebuilding. To identify
-pages that directly depend on changed source or assets:
+The build leaves two handy receipts: **build-info.json** records where the
+docs came from; **artifact-integrity.json** lets us check the published files.
+
+Keep the previous **build-info.json** to find pages affected by your changes:
 
 ```sh
 npm --prefix docs run review -- --against <previous-build-info.json>
 ```
 
-This writes **out/docs-review.json**. Review the affected prose and contracts;
-the command reports dependencies and does not rewrite explanations or infer
-behavior from implementation code. Indirect semantic effects also need review.
-
-Generation is independent of the current time. With the same clean source
-revision, pinned runtime, locked dependencies and base path, output contents
-can be compared using the combined artifact hash. This concerns generated
-files; optional externally hosted fonts are not bundled in that hash.
+Open **out/docs-review.json** and use it as your review checklist.
+Update the explanations yourself, including anything affected indirectly.
 
 <a name="github-actions"></a>
 <h2>
@@ -165,19 +138,18 @@ files; optional externally hosted fonts are not bundled in that hash.
   </a>
 </h2>
 
-The Documentation workflow verifies pull requests and builds on relevant changes
-in **main**, including changes to headers. Manual runs accept a source revision
-and a public base path, defaulting to `/doba/docs/`. Checks gate the uploaded
-**doba-orbit-docs** artifact; this workflow does not deploy to a hosting service.
+Open a pull request and GitHub runs the docs checks. Relevant changes on
+**main** produce **doba-orbit-docs**, ready to download. You can also run the
+workflow yourself and choose a version and URL path; the default is **/doba/docs/**.
 
-The website's publication process should consume the verified artifact and
-copy its contents into **webpage/dist/doba/docs/** without editing or rebuilding
-them. Keep the existing website's assets outside that subtree. After copying,
-verify that subtree using:
+To publish with Martian Labs, copy the checked files into
+**webpage/dist/doba/docs/**, then verify the copy:
 
 ```sh
 npm --prefix docs run verify:artifact -- <absolute-path-to-webpage/dist/doba/docs>
 ```
+
+The workflow prepares the files. Deploying the website is a separate step.
 
 <a name="write"></a>
 <h2>
@@ -189,18 +161,15 @@ npm --prefix docs run verify:artifact -- <absolute-path-to-webpage/dist/doba/doc
   </a>
 </h2>
 
-- Edit **content/**. Use one level-one text heading per page.
-- Link to other Markdown pages and source files using relative paths.
-- Use explicit anchors for stable API identifiers. Ordinary headings receive
-  generated anchors and appear in the article index.
-- Include current example code using an `include-source` comment as shown in
-  the extension walkthroughs. Generation reads the actual example file.
-- Keep claims and limits attached to the implementation and measured snapshot.
-- Update **site.config.mjs** for navigation and reading order. Shared styling
-  and browser behavior live in **theme/**.
+- Edit **content/**. Give each web page one main text heading.
+- Keep it short, friendly and useful. Explain what the reader needs to do.
+- Pull real examples in with `include-source` and check claims against the code
+  and tests. Say which protocol, transport or measured version they apply to.
+- Use relative links and keep API anchors stable.
+- Set navigation in **site.config.mjs**. The look and browser behavior live
+  in **theme/**.
 
-Operational READMEs remain with their tools. Example tutorials and API
-documentation are maintained here, with no second documentation tree.
+Keep tool instructions beside their tools. Maintain tutorials and API docs here.
 
 <a name="publish-a-static-build"></a>
 <h2>
@@ -212,16 +181,15 @@ documentation are maintained here, with no second documentation tree.
   </a>
 </h2>
 
-For a path prefix:
+Using another static host? Build for its URL path:
 
 ```sh
 npm --prefix docs run build -- --base /doba/
 npm --prefix docs run check
 ```
 
-Publish the contents of **out/docs** on any static host. The build checks source
-targets; the checker verifies generated pages, anchors, assets and search.
-No hosting account, credentials or runtime server are required by the site.
+Upload **out/docs** to your host. It's plain HTML, CSS and JavaScript.
+Use the release checks above before publishing.
 
 <a name="external-entry-points"></a>
 <h2>
@@ -233,6 +201,5 @@ No hosting account, credentials or runtime server are required by the site.
   </a>
 </h2>
 
-Repository links point to canonical content sources. After selecting a
-production URL, update the separately maintained Martian Labs website's Docs,
-Get started, benchmark and coverage links to their published destinations.
+Once the docs are live, update the Martian Labs website's Docs, Get started,
+benchmark and coverage links to point to the published pages.
