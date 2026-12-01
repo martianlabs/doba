@@ -23,8 +23,10 @@
 // permissions and limitations under the License.
 
 #include <chrono>
+#include <exception>
 #include <memory>
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 
 #include "common/task_execution.h"
@@ -65,6 +67,7 @@ DOBA_TEST("nested tasks resume the suspended child then continue the parent") {
   DOBA_EXPECT(work.resume());
   DOBA_EXPECT(events == (std::vector<int>{1, 2}));
   DOBA_EXPECT(!work.resume());
+  DOBA_EXPECT(work.deadline().has_value());
   DOBA_EXPECT(work.resume(*work.deadline()));
   DOBA_EXPECT(events == (std::vector<int>{1, 2, 3, 4}));
   DOBA_EXPECT(work.resume());
@@ -87,9 +90,17 @@ DOBA_TEST("cancelling a parent destroys its suspended child") {
 
 DOBA_TEST("uncaught nested exceptions reach the execution owner") {
   task_execution work(uncaught());
-  work.resume();
-  work.resume();
-  work.resume(*work.deadline());
+  DOBA_EXPECT(work.resume());
+  DOBA_EXPECT(work.resume());
+  DOBA_EXPECT(work.deadline().has_value());
+  DOBA_EXPECT(work.resume(*work.deadline()));
   DOBA_EXPECT(work.done());
   DOBA_EXPECT(work.error() != nullptr);
+  bool caught = false;
+  try {
+    std::rethrow_exception(work.error());
+  } catch (const std::runtime_error& error) {
+    caught = std::string_view(error.what()) == "child";
+  }
+  DOBA_EXPECT(caught);
 }

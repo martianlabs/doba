@@ -40,13 +40,20 @@ using martianlabs::doba::protocol::http::v11::headers::max_forwards;
 // | [>] check parses decimal values                             ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("check parses decimal values") {
-  constexpr std::string_view cases[] = {"0", "1", "10", "000"};
-  for (const auto source : cases) {
+  struct test_case {
+    std::string_view source;
+    std::size_t expected;
+  };
+  constexpr test_case cases[] = {{"0", 0}, {"1", 1}, {"10", 10}, {"000", 0}};
+  for (const auto& test : cases) {
     std::size_t parsed = 99;
-    DOBA_EXPECT(max_forwards::check(source, parsed));
-    const std::string padded = "x" + std::string(source) + "y";
+    DOBA_EXPECT(max_forwards::check(test.source, parsed));
+    DOBA_EXPECT_EQUAL(parsed, test.expected);
+    const std::string padded = "x" + std::string(test.source) + "y";
+    parsed = 99;
     DOBA_EXPECT(max_forwards::check(
-        std::string_view(padded).substr(1, source.size()), parsed));
+        std::string_view(padded).substr(1, test.source.size()), parsed));
+    DOBA_EXPECT_EQUAL(parsed, test.expected);
   }
   const std::string maximum =
       std::to_string(std::numeric_limits<std::size_t>::max());

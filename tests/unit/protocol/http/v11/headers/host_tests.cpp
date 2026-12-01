@@ -62,6 +62,7 @@ DOBA_TEST("check parses host and optional port") {
         std::string_view(padded).substr(1, test.source.size()), bounded));
     DOBA_EXPECT_EQUAL(bounded.host, test.host);
     DOBA_EXPECT_EQUAL(bounded.port, test.port);
+    DOBA_EXPECT_EQUAL(bounded.type, test.type);
   }
   parsed_host_port empty;
   DOBA_EXPECT(host::check("", empty));
@@ -69,6 +70,15 @@ DOBA_TEST("check parses host and optional port") {
   DOBA_EXPECT(host::check(":80", empty_host));
   parsed_host_port empty_port;
   DOBA_EXPECT(host::check("example.com:", empty_port));
+  DOBA_EXPECT(empty.host.empty());
+  DOBA_EXPECT(empty.port.empty());
+  DOBA_EXPECT_EQUAL(empty.type, helpers::host_type::kRegName);
+  DOBA_EXPECT(empty_host.host.empty());
+  DOBA_EXPECT_EQUAL(empty_host.port, "80");
+  DOBA_EXPECT_EQUAL(empty_host.type, helpers::host_type::kRegName);
+  DOBA_EXPECT_EQUAL(empty_port.host, "example.com");
+  DOBA_EXPECT(empty_port.port.empty());
+  DOBA_EXPECT_EQUAL(empty_port.type, helpers::host_type::kRegName);
 }
 
 // +===========================================================================+

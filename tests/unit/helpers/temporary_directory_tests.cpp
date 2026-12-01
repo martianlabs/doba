@@ -24,6 +24,7 @@
 
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 #include "temporary_directory.h"
 #include "test_helper.h"
@@ -34,14 +35,17 @@
 DOBA_TEST("temporary directory restores the environment during unwinding") {
   using martianlabs::doba::tests::unit::temporary_directory;
   const auto before = temporary_directory::current();
+  bool caught = false;
   try {
     temporary_directory value("doba-temporary-override");
     DOBA_EXPECT_EQUAL(value.changed(), 0);
     DOBA_EXPECT_EQUAL(temporary_directory::current(),
                       "doba-temporary-override");
     throw std::runtime_error("expected fixture failure");
-  } catch (const std::runtime_error&) {
+  } catch (const std::runtime_error& error) {
+    caught = std::string_view(error.what()) == "expected fixture failure";
   }
+  DOBA_EXPECT(caught);
   DOBA_EXPECT_EQUAL(temporary_directory::current(), before);
 }
 

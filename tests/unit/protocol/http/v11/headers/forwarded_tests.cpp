@@ -47,14 +47,29 @@ DOBA_TEST("check parses forwarded elements") {
   DOBA_EXPECT_EQUAL(parsed.elements[0].pairs.size(), 2u);
   DOBA_EXPECT_EQUAL(parsed.elements[0].pairs[0].name, "for");
   DOBA_EXPECT_EQUAL(parsed.elements[0].pairs[0].value, "192.0.2.43");
+  DOBA_EXPECT_EQUAL(parsed.elements[0].pairs[1].name, "proto");
+  DOBA_EXPECT_EQUAL(parsed.elements[0].pairs[1].value, "http");
+  DOBA_EXPECT_EQUAL(parsed.elements[1].pairs.size(), 2u);
+  DOBA_EXPECT_EQUAL(parsed.elements[1].pairs[0].name, "for");
+  DOBA_EXPECT_EQUAL(parsed.elements[1].pairs[0].value, "\"[2001:db8::1]\"");
   DOBA_EXPECT_EQUAL(parsed.elements[1].pairs[1].name, "by");
+  DOBA_EXPECT_EQUAL(parsed.elements[1].pairs[1].value, "proxy");
   const std::string padded = "xfor=host;proto=httpsy";
   parsed_forwarded_list bounded;
   DOBA_EXPECT(
       forwarded::check(std::string_view(padded).substr(1, 20), bounded));
   DOBA_EXPECT_EQUAL(bounded.elements.size(), 1u);
+  DOBA_EXPECT_EQUAL(bounded.elements[0].pairs.size(), 2u);
+  DOBA_EXPECT_EQUAL(bounded.elements[0].pairs[0].name, "for");
+  DOBA_EXPECT_EQUAL(bounded.elements[0].pairs[0].value, "host");
+  DOBA_EXPECT_EQUAL(bounded.elements[0].pairs[1].name, "proto");
+  DOBA_EXPECT_EQUAL(bounded.elements[0].pairs[1].value, "https");
   parsed_forwarded_list trailing;
   DOBA_EXPECT(forwarded::check("for=host;", trailing));
+  DOBA_EXPECT_EQUAL(trailing.elements.size(), 1u);
+  DOBA_EXPECT_EQUAL(trailing.elements[0].pairs.size(), 1u);
+  DOBA_EXPECT_EQUAL(trailing.elements[0].pairs[0].name, "for");
+  DOBA_EXPECT_EQUAL(trailing.elements[0].pairs[0].value, "host");
 }
 
 // +===========================================================================+
@@ -133,6 +148,7 @@ DOBA_TEST("check preserves quoted pairs and accumulated order") {
   DOBA_EXPECT(forwarded::check("proto=https", parsed));
   DOBA_EXPECT_EQUAL(parsed.elements.size(), 2);
   DOBA_EXPECT_EQUAL(parsed.elements[0].pairs.size(), 2);
+  DOBA_EXPECT_EQUAL(parsed.elements[1].pairs.size(), 1);
   DOBA_EXPECT_EQUAL(parsed.elements[0].pairs[0].name, "for");
   DOBA_EXPECT_EQUAL(parsed.elements[0].pairs[0].value, "\"a,b;c\"");
   DOBA_EXPECT_EQUAL(parsed.elements[0].pairs[1].name, "BY");

@@ -22,6 +22,8 @@
 // implied. See the License for the specific language governing
 // permissions and limitations under the License.
 
+#include <array>
+#include <cstddef>
 #include <type_traits>
 
 #include "protocol/http/common/target.h"
@@ -37,8 +39,10 @@ using martianlabs::doba::protocol::http::target;
 DOBA_TEST("values are distinct and begin with unknown") {
   static_assert(std::is_enum_v<target>);
   DOBA_EXPECT_EQUAL(static_cast<int>(target::kUnknown), 0);
-  DOBA_EXPECT(target::kOriginForm != target::kUnknown);
-  DOBA_EXPECT(target::kAbsoluteForm != target::kOriginForm);
-  DOBA_EXPECT(target::kAuthorityForm != target::kAbsoluteForm);
-  DOBA_EXPECT(target::kAsteriskForm != target::kAuthorityForm);
+  constexpr std::array values = {
+      target::kUnknown, target::kOriginForm, target::kAbsoluteForm,
+      target::kAuthorityForm, target::kAsteriskForm};
+  for (std::size_t i = 0; i < values.size(); ++i)
+    for (std::size_t j = i + 1; j < values.size(); ++j)
+      DOBA_EXPECT(values[i] != values[j]);
 }

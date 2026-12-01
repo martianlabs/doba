@@ -73,6 +73,12 @@ DOBA_TEST("accepts every possible transport split") {
         value.consume(bytes(std::string_view(source).substr(0, split)));
     const auto second =
         value.consume(bytes(std::string_view(source).substr(split)));
+    DOBA_EXPECT_EQUAL(first.consumed, std::min(split, body.size()));
+    DOBA_EXPECT(first.consumed <= split);
+    DOBA_EXPECT_EQUAL(first.complete, split >= body.size());
+    DOBA_EXPECT_EQUAL(second.consumed, body.size() - first.consumed);
+    DOBA_EXPECT(second.consumed <= source.size() - split);
+    DOBA_EXPECT(second.complete);
     DOBA_EXPECT(!first.has_error);
     DOBA_EXPECT(!second.has_error);
     DOBA_EXPECT(first.complete || second.complete);

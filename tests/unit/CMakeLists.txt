@@ -112,6 +112,15 @@ add_test(NAME doba_security_model_tests COMMAND doba_security_model_tests)
 set_tests_properties(doba_security_model_tests PROPERTIES TIMEOUT 60)
 
 if(WIN32)
+  add_executable(doba_signaler_contract_tests
+    "${CMAKE_CURRENT_LIST_DIR}/helpers/test_helper.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/common/signaler_windows_probe.cpp")
+  target_include_directories(doba_signaler_contract_tests PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/helpers")
+  target_link_libraries(doba_signaler_contract_tests PRIVATE doba_headers)
+  add_test(NAME doba_signaler_contract_tests COMMAND doba_signaler_contract_tests)
+  set_tests_properties(doba_signaler_contract_tests PROPERTIES TIMEOUT 10)
+
   # Keep replaced native APIs in a separate executable.
   set(qualification "${CMAKE_CURRENT_LIST_DIR}/../qualification")
   add_executable(doba_network_fault_tests

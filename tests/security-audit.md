@@ -8,6 +8,8 @@
   </a>
 </h1>
 
+The [current audit](#current-audit) follows every suite through a staged review.
+
 Tests can be wrong too. This is what the **2026-11-04** review found, what we
 fixed and what still needs work. It covers TCP, TLS and cooperative HTTP on
 Linux and Windows.
@@ -160,3 +162,172 @@ we've run out of bugs to find.
 The [release tools](qualification/README.md) already add measured coverage,
 repeatable case order and longer nightly fuzz budgets. The next useful test
 forces a missed failure path; another unchanged green run may not tell us much.
+
+<a name="current-audit"></a>
+<h2>
+  <a href="../resources/tests/security-audit/h2-current-audit.svg#gh-light-mode-only">
+    <img src="../resources/tests/security-audit/h2-current-audit.svg" alt="Current audit">
+  </a>
+  <a href="../resources/tests/security-audit/h2-current-audit-dark.svg#gh-dark-mode-only">
+    <img src="../resources/tests/security-audit/h2-current-audit-dark.svg" alt="Current audit">
+  </a>
+</h2>
+
+**2026-11-30 — Stage 0: inventory.** Before trusting another green run, we need
+to know what actually gets checked. The
+[snapshot](qualification/baselines/test-audit-2026-11-30.json) pins commit
+`2937c65` and assigns 463 files to the review stages. That includes all 215 test
+translation units: 214 belong to configured targets; one is compiled directly
+by the middleware contract checks.
+
+Native CMake and CTest listings give these registered groups:
+
+| Platform | No examples, plain | Examples, plain | Examples, TLS and full driver |
+| --- | --- | --- | --- |
+| Linux | 21 | 22 | 29 |
+| Windows | 23 | 24 | 31 |
+
+Registration is not execution. The previous Linux validation was reused after
+checking the source hashes. Windows was configured and listed, not executed.
+Standalone package consumers, fuzzers, mutations and qualification tools have
+their own entries. Intentional failure probes are marked separately.
+
+Two CI details need follow-up: the workflow does not enable the full HttpArena
+driver, and the dedicated TLS job does not explicitly select the middleware
+check. Other execution paths must be considered before calling a case missing.
+
+Stage 0 is an inventory, not a quality verdict. Its raw configuration and listing
+evidence stays outside the repository, under `doba-test-audit-20261130-stage0`.
+
+**Stage 1: runners and helpers.** The reproduced ASan shutdown error now fails
+the TLS verifier. Child shutdown checks both output streams and the actual exit
+reason; a timeout also checks cleanup. Negative controls cover diagnostics,
+unexpected exits, repeated stops and deadlines. Independent mutations check that
+removing a protection really makes a test complain.
+
+The [progress record](qualification/test-audit-progress.json) keeps the results
+and remaining findings. Linux passes all 29 CTest groups. Windows passes 29 of
+31 groups plus a separate plain driver check; the full driver and TLS middleware
+fixture remain blocked by strict compiler errors in gzip size conversion and
+`NOMINMAX` redefinition. Those are recorded for the adapter/public-header review,
+not hidden by weaker flags. Sanitized helper metatests run separately.
+
+Stage 1 evidence stays under `doba-test-audit-20261130-stage1`, outside the repo.
+Next: classify each test against the contract it claims to check.
+
+**Stage 2: one record per case.** The
+[case register](qualification/test-audit-cases.json) matches all 1,396 declarations
+against native Linux and Windows listings. Repeated runs of the same case count
+once. Standalone checks, six compile controls and 18 supporting probes are kept
+separate.
+
+Manual review starts with 65 test cases: 54 adequate for their scenario, five
+weak, one incomplete and five compilation/API checks. Another 1,313 cases still
+need review in their subsystem stages. A passing run or an assertion count does
+not promote a pending case to adequate. Each decision records its scope, reason,
+counterexample and evidence; source changes require reassessing affected reviews.
+
+One more gap showed up: a partial-receive deadline test can pass a broken helper
+if its producer sends after the timeout. The experiment uses isolated copies;
+the current helper preserves its deadline. This fixture issue is recorded as
+`A11` for the transport review.
+
+The negative compile checker also accepts a compiler crash after the expected
+diagnostic. A controlled proxy reproduces that false green while delegating the
+valid case to real g++. The five rejection controls are marked incomplete under
+`A12`; no crash of the installed compiler was observed.
+
+Stage 2 evidence stays outside the repo, under
+`doba-test-audit-20261130-stage2`.
+
+The register and review rules are ready for the subsystem reviews.
+
+**Stage 3: common utilities, storage and tasks.** All 120 cases in this scope
+now have a manual assessment. We removed the function-address tautology, checked
+reused UTC output, made cache hits happen before invalidation, and tightened
+nested-task exception checks. Storage now has direct spill, unlink and rebind
+controls, including missing shared ownership. Independent file readers compare
+complete binary streams.
+
+Isolated programs check native file-handle ownership and signal cleanup. Linux
+uses real signals; Windows checks the console-registration API through a
+replacement, without sending events to a shared console.
+
+The four affected CTest groups pass on Linux and Windows with strict warnings.
+Common unit cases also pass Clang ASan/UBSan. Thirteen selected compiled mutants
+fail their checks. Four of those defects passed the original tests: always-missing
+cache lookups, a wrong nested exception, and two destination-handle leaks.
+
+At this stage, the register reconciled 1,404 declarations, with 177 assessed cases,
+18 supporting probes and 1,209 cases still pending. The weak `hash_map` header
+isolation check stays open for stage 9. Native fault-injection and concurrency
+limits are explicit in the progress record; passing these scenarios does not
+prove every failure path or schedule.
+
+Stage 3 evidence stays under `doba-test-audit-20261130-stage3`, outside the repo.
+Next: HTTP parsing, headers, framing, bodies and serialization.
+
+**Stage 4 is in progress.** The first block reviews 98 current cases, including
+all 70 body-reader, body-writer and framing cases. Header grammars and other
+message tests keep their own pending records; a passing suite does not review
+them for us.
+
+Five compiled faults passed the original selected tests: consuming bytes before
+their fragment arrived, consuming a successor byte for a zero-length body,
+corrupting an interior spilled byte, copying supposedly borrowed serialization
+storage, and aliasing nonadjacent target enum values. The revised tests reject
+all five. Native read-error controls, bounded output counts, partial borrowed
+views and automatic fixture cleanup fill more gaps. One weaker duplicate chunk
+size case was removed in favor of its stronger counterpart.
+
+The whole unit suite passes on Linux and Windows with strict warnings. A Linux
+Clang ASan/UBSan subset executes 355 cases successfully; only 98 have received
+this block's manual assessment. At that point the register reconciled 1,405
+declarations, with 274 assessed cases globally and 747 pending in stage 4.
+
+Evidence stays outside the repo under `doba-test-audit-20261201-stage4`.
+
+**Decoder block.** All 205 decoder cases now have a manual assessment, including
+one already covered by the first block. The fixture checks that successful
+results contain a request and that remaining bytes point at the actual input
+suffix. Its callback also has an exactly-once control. Body reads compare full
+binary contents, and cleanup tests first observe the file they expect to remove.
+
+Three original cases passed compiled faults that omitted the request, returned
+the wrong remainder pointer or corrupted an interior byte after unlink. Their
+revised checks fail. The whole unit suite passes on Linux and Windows with
+strict warnings; all 205 decoder cases also pass Linux Clang ASan/UBSan.
+
+One claim remains incomplete: the large-limits case checks functional success,
+not allocation volume. A constructor calling `reserve(1 MiB)` still passes. The
+allocation/qualification review owns that gap as `A24`.
+
+Stage 4 now has 302 distinct assessed cases and 544 still pending. The global
+register reconciles 1,406 declarations, with 478 assessed test cases. The stage
+stays open for the remaining header, message and HTTP integration blocks.
+Decoder evidence stays under `doba-test-audit-20261201-stage4-decoder`, outside
+the repo.
+
+**Headers, rules and helper block.** We reviewed 121 cases across the HTTP/1.1
+header handlers, their context rules and the common HTTP helpers. Four
+Content-Length cases already had an assessment; this adds 117 new reviews.
+Checks now compare complete selected lists and decimal values, verify borrowed
+buffer pointers, and cover accumulated limits and documented partial state on
+rejection. The remaining common-field grammar files keep their pending status.
+
+Seven compiled faults passed the original selected tests: lost Forwarded values,
+repeated Connection options, wrong decimal results, copied trimming storage,
+early acceptance after upgrade, unsigned count underflow and lost partial
+Expect state. The revised tests reject all seven. These experiments expose gaps
+in the old tests, not defects found in the production implementation.
+
+The whole unit suite passes on Linux and Windows with strict warnings. All 121
+cases in this block also pass Linux Clang ASan/UBSan. Temporary builds, controlled
+copies and logs stay outside the repo under
+`doba-test-audit-20261201-stage4-headers`.
+
+Stage 4 now has 419 distinct assessed cases and 427 pending. Globally, 595 test
+cases have an assessment and 793 remain pending, alongside 18 supporting probes.
+The register still reconciles 1,406 declarations. Stage 4 stays open for the
+remaining common-field grammars, message cases and HTTP integration behavior;
+the allocation-observation gap `A24` remains assigned to stage 10.

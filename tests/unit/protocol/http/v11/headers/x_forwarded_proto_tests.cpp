@@ -45,13 +45,19 @@ DOBA_TEST("check parses schemes") {
       x_forwarded_proto::check("http, HTTPS, custom+scheme, x.y-z", parsed));
   DOBA_EXPECT_EQUAL(parsed.elements.size(), 4u);
   DOBA_EXPECT_EQUAL(parsed.elements[0], "http");
+  DOBA_EXPECT_EQUAL(parsed.elements[1], "HTTPS");
+  DOBA_EXPECT_EQUAL(parsed.elements[2], "custom+scheme");
+  DOBA_EXPECT_EQUAL(parsed.elements[3], "x.y-z");
   const std::string padded = "xhttp, httpsy";
   parsed_token_list bounded;
   DOBA_EXPECT(x_forwarded_proto::check(std::string_view(padded).substr(1, 11),
                                        bounded));
   DOBA_EXPECT_EQUAL(bounded.elements.size(), 2u);
+  DOBA_EXPECT_EQUAL(bounded.elements[0], "http");
+  DOBA_EXPECT_EQUAL(bounded.elements[1], "https");
   parsed_token_list empty;
   DOBA_EXPECT(x_forwarded_proto::check("", empty));
+  DOBA_EXPECT(empty.elements.empty());
 }
 
 // +===========================================================================+

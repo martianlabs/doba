@@ -73,6 +73,7 @@ DOBA_TEST("serialization moves retain views and reader cursor") {
   DOBA_EXPECT_EQUAL(target.body, std::string(32, 'B'));
   DOBA_EXPECT_EQUAL(value.head.data(), head);
   DOBA_EXPECT_EQUAL(moved.head.data(), head);
+  DOBA_EXPECT(target.source != nullptr);
   std::string output;
   DOBA_EXPECT_EQUAL(target.source->read_all(output), 3);
   DOBA_EXPECT_EQUAL(output, "ody");

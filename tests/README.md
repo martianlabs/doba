@@ -117,5 +117,6 @@ and [integration](integration/README.md#when-a-test-goes-wrong) runners.
 
 Looking for a particular answer? See [what CI runs](ci-inventory.md),
 [release checks](qualification/README.md), [policy tests](qualification/POLICIES.md)
-or [what the test review found](security-audit.md). Passing runs are useful
+or [what the test review found](security-audit.md), including the
+[current staged audit](security-audit.md#current-audit). Passing runs are useful
 evidence; they can't promise that every bug is gone.

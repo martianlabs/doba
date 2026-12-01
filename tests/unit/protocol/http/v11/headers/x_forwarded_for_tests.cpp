@@ -45,14 +45,19 @@ DOBA_TEST("check parses forwarding nodes") {
       "192.0.2.1, 2001:db8::1, [2001:db8::2], unknown", parsed));
   DOBA_EXPECT_EQUAL(parsed.elements.size(), 4u);
   DOBA_EXPECT_EQUAL(parsed.elements[0], "192.0.2.1");
+  DOBA_EXPECT_EQUAL(parsed.elements[1], "2001:db8::1");
+  DOBA_EXPECT_EQUAL(parsed.elements[2], "[2001:db8::2]");
   DOBA_EXPECT_EQUAL(parsed.elements[3], "unknown");
   const std::string padded = "x192.0.2.1, unknowny";
   parsed_token_list bounded;
   DOBA_EXPECT(
       x_forwarded_for::check(std::string_view(padded).substr(1, 18), bounded));
   DOBA_EXPECT_EQUAL(bounded.elements.size(), 2u);
+  DOBA_EXPECT_EQUAL(bounded.elements[0], "192.0.2.1");
+  DOBA_EXPECT_EQUAL(bounded.elements[1], "unknown");
   parsed_token_list empty;
   DOBA_EXPECT(x_forwarded_for::check("", empty));
+  DOBA_EXPECT(empty.elements.empty());
 }
 
 // +===========================================================================+

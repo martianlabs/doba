@@ -23,10 +23,8 @@
 // permissions and limitations under the License.
 
 #include <array>
-#include <chrono>
 #include <cstddef>
 #include <filesystem>
-#include <fstream>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -36,6 +34,7 @@
 
 #include "body_bytes.h"
 #include "common/reader.h"
+#include "file_directory.h"
 #include "protocol/http/v11/body/reader.h"
 #include "test_helper.h"
 
@@ -81,31 +80,24 @@ DOBA_TEST("readers reject empty buffers and unopened files") {
 // | [>] chunked file source yields decoded payload              ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("chunked file source yields decoded payload") {
-  namespace fs = std::filesystem;
-  const auto stamp =
-      std::chrono::steady_clock::now().time_since_epoch().count();
-  const fs::path path =
-      fs::temp_directory_path() / ("doba_body_reader_" + std::to_string(stamp));
-  {
-    std::ofstream output(path, std::ios::binary);
-    output << "5\r\nhello\r\n0\r\n\r\n";
-  }
+  martianlabs::doba::tests::file_directory directory;
+  directory.write("chunked", "5\r\nhello\r\n0\r\n\r\n");
   std::error_code error;
   {
     filesystem file;
-    DOBA_EXPECT(file.open(path.parent_path(), path.filename().string(), error));
+    DOBA_EXPECT(file.open(directory.path(), "chunked", error));
     DOBA_EXPECT(file.is_open());
     auto value = reader::chunked(std::move(file));
     std::array<std::byte, 8> output{};
     const auto state = value.read(output);
     DOBA_EXPECT(!state.has_error);
+    DOBA_EXPECT(state.produced <= output.size());
     DOBA_EXPECT(state.complete);
     DOBA_EXPECT_EQUAL(state.produced, 5);
     DOBA_EXPECT_EQUAL(
         std::string_view(reinterpret_cast<const char*>(output.data()), 5),
         "hello");
   }
-  fs::remove(path, error);
 }
 
 // +===========================================================================+
@@ -119,6 +111,7 @@ DOBA_TEST("raw factory decodes only the declared body") {
   for (std::size_t iteration = 0; !complete && iteration <= 11; iteration++) {
     const auto state = value.read(output);
     DOBA_EXPECT(!state.has_error);
+    DOBA_EXPECT(state.produced <= output.size());
     decoded.append(reinterpret_cast<const char*>(output.data()),
                    state.produced);
     complete = state.complete;
@@ -160,7 +153,9 @@ DOBA_TEST("moves preserve partially consumed raw and chunked states") {
         chunked ? reader::chunked(bytes(wire)) : reader::raw(bytes(raw), 3);
     std::array<std::byte, 2> output{};
     auto first = value.read(std::span(output).first(1));
+    DOBA_EXPECT(!first.has_error);
     DOBA_EXPECT_EQUAL(first.produced, 1);
+    DOBA_EXPECT_EQUAL(output[0], std::byte{'a'});
     DOBA_EXPECT(!first.complete);
     reader moved(std::move(value));
     auto target = reader::raw(bytes("old"), 3);
@@ -172,5 +167,29 @@ DOBA_TEST("moves preserve partially consumed raw and chunked states") {
     DOBA_EXPECT_EQUAL(output[0], std::byte{'b'});
     DOBA_EXPECT_EQUAL(output[1], std::byte{'c'});
     DOBA_EXPECT_EQUAL(target.read(output).produced, 0);
+  }
+}
+
+DOBA_TEST("raw and chunked factories latch native source read failures") {
+  for (const bool chunked : {false, true}) {
+    martianlabs::doba::tests::file_directory directory;
+    directory.write("body", chunked ? "3\r\nabc\r\n0\r\n\r\n" : "abc");
+    filesystem file;
+    std::error_code error;
+    DOBA_EXPECT(file.open(directory.path(), "body", error));
+    auto value = chunked ? reader::chunked(std::move(file))
+                         : reader::raw(std::move(file), 3);
+    std::filesystem::resize_file(directory.path() / "body", 0);
+    std::array<std::byte, 4> output;
+    output.fill(std::byte{0x5a});
+    for (int attempt = 0; attempt < 2; ++attempt) {
+      const auto state = value.read(output);
+      DOBA_EXPECT(state.has_error);
+      DOBA_EXPECT_EQUAL(state.error,
+          martianlabs::doba::protocol::http::v11::body::reader_error::io_error);
+      DOBA_EXPECT(!state.complete);
+      DOBA_EXPECT_EQUAL(state.produced, 0);
+      for (const auto byte : output) DOBA_EXPECT_EQUAL(byte, std::byte{0x5a});
+    }
   }
 }

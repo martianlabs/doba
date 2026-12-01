@@ -27,6 +27,9 @@
 #include <barrier>
 #include <future>
 #include <numeric>
+#ifdef DOBA_TOOL_LIBDEFLATE
+#include <libdeflate.h>
+#endif
 
 #include "../../helpers/tool_json.h"
 #include "../../helpers/tool_peer.h"
@@ -274,6 +277,93 @@ static void verify_held(uint16_t port, uint16_t tls_port,
   }
 }
 
+#ifdef DOBA_TOOL_LIBDEFLATE
+static json json_dataset() {
+  json::array items;
+  for (int i = 0; i < 137; ++i) {
+    items.emplace_back(json::object{
+        {"id", i + 1}, {"name", "quote\" slash\\ tab\t caf\xc3\xa9"},
+        {"category", "tools"}, {"price", i + 2}, {"quantity", i + 3},
+        {"active", i % 2 == 0},
+        {"tags", json::array{"first", "second\nline"}},
+        {"rating", json::object{{"score", i}, {"count", i + 4},
+                                {"label", "nested extension"}}},
+        {"extension", json::object{{"values", json::array{1, true, nullptr}}}}});
+  }
+  return items;
+}
+
+static void check_json(wire_response value, const json& source,
+                       size_t requested, int multiplier, bool gzip) {
+  require(value.status == 200 &&
+              value.headers.at("content-type") == "application/json" &&
+              value.headers.at("vary") == "Accept-Encoding",
+          "JSON response headers mismatch");
+  if (gzip) {
+    require(value.headers.at("content-encoding") == "gzip",
+            "Missing gzip encoding");
+    auto* decoder = libdeflate_alloc_decompressor();
+    require(decoder != nullptr, "Cannot allocate gzip decoder");
+    std::string plain(1024 * 1024, '\0');
+    size_t produced = 0;
+    const auto status = libdeflate_gzip_decompress(
+        decoder, value.body.data(), value.body.size(), plain.data(),
+        plain.size(), &produced);
+    libdeflate_free_decompressor(decoder);
+    require(status == LIBDEFLATE_SUCCESS, "Invalid gzip response");
+    plain.resize(produced);
+    value.body = std::move(plain);
+  } else {
+    require(!value.headers.contains("content-encoding"),
+            "Unexpected JSON compression");
+  }
+  const auto count = std::min(requested, source.items().size());
+  json::array items;
+  for (size_t i = 0; i < count; ++i) {
+    auto item = source.items()[i];
+    item["total"] = item["price"].number() * item["quantity"].number() * multiplier;
+    items.push_back(std::move(item));
+  }
+  const json expected(json::object{{"items", std::move(items)}, {"count", count}});
+  require(json::parse(value.body).dump() == expected.dump(),
+          "JSON fields, extensions or totals mismatch");
+}
+
+static void verify_json(peer& connection, const json& source) {
+  for (auto count : {size_t{0}, size_t{1}, size_t{50}, size_t{129},
+                     size_t{137}, size_t{999}, size_t{1}}) {
+    for (int m : {0, 7, -3}) {
+      auto path = "/json/" + std::to_string(count) + "?m=" + std::to_string(m);
+      // Check ordered mixed-size, mixed-encoding replies on one connection.
+      connection.send("GET " + path + " HTTP/1.1\r\nHost: local\r\n"
+                      "Accept-Encoding: gzip, br\r\n\r\n" + request(path));
+      check_json(response(connection, true), source, count, m, true);
+      check_json(response(connection, true), source, count, m, false);
+    }
+  }
+  for (auto encoding : {"gzip;q=0", "*;q=0, identity;q=1",
+                        "gzip;q=0.1, identity;q=1"}) {
+    connection.send("GET /json/5?m=2 HTTP/1.1\r\nHost: local\r\n"
+                    "Accept-Encoding: " + std::string(encoding) + "\r\n\r\n");
+    check_json(response(connection, true), source, 5, 2, false);
+  }
+  connection.send("GET /json/1 HTTP/1.1\r\nHost: local\r\n"
+                  "Accept-Encoding: gzip;q=0, identity;q=0\r\n\r\n");
+  require(response(connection, true).status == 406,
+          "JSON accepted forbidden encodings");
+  connection.send(request("/json/1?m=invalid"));
+  require(response(connection, true).status == 400,
+          "JSON accepted invalid multiplier");
+  if (!source.items().empty()) {
+    connection.send(request("/json/1?m=9223372036854775807"));
+    require(response(connection, true).status == 400,
+            "JSON total overflow was accepted");
+  }
+  connection.send(request("/json/1?m=1"));
+  check_json(response(connection, true), source, 1, 1, false);
+}
+#endif
+
 // /////////////////////////////////////////////////////////////////////////////
 // +---------------------------------------------------------------------------+
 // | [>] main                                                  ( entry-point ) |
@@ -328,10 +418,16 @@ int main(int argc, char** argv) {
             "Invalid driver environment was accepted");
       }
     }
-    auto exercise = [&](int workers, bool automatic) {
+    auto exercise = [&](int workers, bool automatic, bool empty = false) {
       temporary_directory directory;
       auto folder = directory.path();
+#ifdef DOBA_TOOL_LIBDEFLATE
+      const auto dataset = empty ? json(json::array{}) : json_dataset();
+      write_json(folder / "dataset.json", dataset);
+#else
+      (void)empty;
       write(folder / "dataset.json", "[]");
+#endif
       fs::create_directory(folder / "static");
       if (argc == 3) {
         auto result =
@@ -371,16 +467,38 @@ int main(int argc, char** argv) {
       verify_spec(port);
       verify_held(port, tls_port,
                   argc == 3 ? folder / "server.crt" : fs::path{});
+#ifdef DOBA_TOOL_LIBDEFLATE
+      {
+        peer connection(port);
+        verify_json(connection, dataset);
+        peer secure(tls_port);
+        secure.tls(folder / "server.crt", TLS1_3_VERSION, "http/1.1");
+        verify_json(secure, dataset);
+      }
+      std::vector<std::future<void>> json_clients;
+      for (int i = 0; i < 8; ++i) {
+        json_clients.push_back(std::async(std::launch::async, [&, i] {
+          peer connection(port);
+          const auto count = static_cast<size_t>(i % 2 ? 137 : 1);
+          connection.send("GET /json/" + std::to_string(count) +
+                          "?m=5 HTTP/1.1\r\nHost: local\r\n"
+                          "Accept-Encoding: gzip\r\n\r\n");
+          check_json(response(connection, true), dataset, count, 5, true);
+        }));
+      }
+      for (auto& client : json_clients) client.get();
+#endif
       require(!child.poll(), "Driver exited during validation");
-      child.terminate();
-      child.wait(5s);
-      clean_diagnostics(child.errors());
+      child.stop(5s);
       require(child.errors().find(
                   "workers per listener: " + std::to_string(workers) + ';') !=
                   std::string::npos,
               "Effective driver worker count differs: " + child.errors());
     };
     exercise(1, false);
+#ifdef DOBA_TOOL_LIBDEFLATE
+    exercise(1, false, true);
+#endif
 #ifdef __linux__
     cpu_set_t original, limited;
     CPU_ZERO(&limited);
@@ -406,5 +524,8 @@ int main(int argc, char** argv) {
 #endif
     std::cout << "HttpArena scored inventory, baseline, pipeline, dynamic async "
                  "and held connections: PASS\n";
+#ifdef DOBA_TOOL_LIBDEFLATE
+    std::cout << "JSON fields, extensions, gzip, TLS, buffer reuse and concurrency: PASS\n";
+#endif
   });
 }

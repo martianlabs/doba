@@ -60,7 +60,7 @@ inventory test protects this audited set, not future upstream additions.
 | POST | `/baseline11?a=13&b=42` | Query sum plus the decoded integer body. |
 | GET | `/pipeline` | Plain text `ok`. |
 | GET | `/delay/:ms` | Wait that many milliseconds, then echo the value. |
-| GET | `/json/:count?m=...` | Copy N dataset objects, calculate totals, serialize JSON and negotiate gzip. TCP and TLS. |
+| GET | `/json/:count?m=...` | Prepare N dataset views, calculate totals, serialize JSON and negotiate gzip. TCP and TLS. |
 | POST | `/echo` | Echo the decoded body through doba's reader. TCP and TLS. |
 | GET | `/` | Small text response for resilience's hold/read probes. |
 | GET/HEAD | `/static/*` (TLS) | Built-in file server, shared cache and precompressed files. |
@@ -75,8 +75,14 @@ can share a pipeline and still come out in order.
 See the upstream [implementation](https://http-arena.com/docs/test-profiles/h1/async/implementation/)
 and [validation](https://http-arena.com/docs/test-profiles/h1/async/validation/) notes.
 
-JSON loads the dataset once, but copies, totals, serialization and gzip happen
-per request. Other source fields stay intact. Compression honors
+JSON loads typed data once using Glaze. Each request prepares views of the first
+N objects, calculates totals and serializes every field afresh. Extra fields,
+including nested rating fields, remain parsed values and are serialized too.
+An existing `total` in the input is rejected as a reserved computed field;
+overflowing totals return 400. There is no 128-item cap.
+JSON/output buffers and the libdeflate compressor are reused per worker; no
+serialized or compressed responses are cached. `set_body` copies the finished
+bytes into the response before the scratch buffer can be reused. Compression honors
 Accept-Encoding and sends Vary: Accept-Encoding. Static files use the library's
 cache; the handler doesn't keep a second one.
 
@@ -123,11 +129,17 @@ missing inputs fail startup.
   </a>
 </h2>
 
-You'll need C++20, CMake 3.20+, Ninja, OpenSSL 3, zlib and RapidJSON.
+The full adapter needs C++23 (tested with GCC 13), CMake 3.20+, Ninja and
+OpenSSL 3. TCP-only builds retain C++20. Glaze 9.1.0 and libdeflate 1.27 are
+downloaded as commit-pinned, SHA-256-verified archives during full configuration.
+Glaze is consumed as headers without running its CMake 3.31 project;
+libdeflate is linked statically. These dependencies are private to the adapter.
 From the repo root, in a Unix shell:
 
 ```sh
-cmake -S benchmarks/http/v11/httparena -B out/httparena -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake -S benchmarks/http/v11/httparena -B out/httparena -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+  -DDOBA_HTTPARENA_NATIVE=ON -DDOBA_HTTPARENA_GZIP_LEVEL=1
 cmake --build out/httparena --parallel
 ./out/httparena/doba_httparena_http_v11
 ```
@@ -136,11 +148,37 @@ Standalone builds default to `DOBA_HTTPARENA_FULL=ON`. Root test builds
 default to TCP-only so ordinary CI doesn't need benchmark JSON/TLS dependencies.
 Set that flag to ON there to check the full adapter too.
 
+Release adds `-O3 -DNDEBUG` for GCC/Clang (`/O2 /DNDEBUG` with MSVC).
+`DOBA_HTTPARENA_NATIVE=ON` adds `-march=native` to both the driver and
+libdeflate: build and run on the same CPU class. It defaults to OFF in CMake
+and ON in Docker, matching HttpArena's practice of building on the measured host.
+`DOBA_HTTPARENA_IPO=ON` enables Release LTO/IPO for both targets after checking
+C and C++ toolchain support; it defaults to OFF pending measured comparisons.
+Native CPU selection is supported with GCC/Clang; MSVC builds use it OFF.
+
+`DOBA_HTTPARENA_GZIP_LEVEL` accepts 1 through 12 and defaults to 1, the fastest
+candidate from the isolated study. It is not a claim of the best leaderboard
+score. Compare levels 1, 2, 3, 4 and 6 on Scaleway using the actual `json-comp`
+mix (25/40/50 objects) and both connection counts (4096/16384). Select by
+upstream compression-adjusted RPS, which penalizes response size quadratically,
+then repeat the full campaign. `json-tls` uses seven count/multiplier pairs
+without Accept-Encoding and therefore does not compress.
+
+The Dockerfile exposes the same three options as build arguments. Its runtime
+image includes `build-info-Release.txt` and `compile_commands.json` under
+`/usr/local/share/doba-httparena/`, plus the dependency licenses. Configuration
+records compiler/version/options; startup records library versions and gzip level.
+For offline configuration, populate `FETCHCONTENT_SOURCE_DIR_HTTPARENA_GLAZE`
+and `FETCHCONTENT_SOURCE_DIR_HTTPARENA_LIBDEFLATE` with those exact revisions.
+
 `doba_httparena_tests` checks the scored-profile inventory, real replies,
 arithmetic errors, fragmented and chunked bodies, sixteen-response pipelines,
 zero/different overlapping delays and mixed reply order. It also checks baseline
 requests on multiple loopback addresses and reuse after five idle seconds. The
 full build verifies HTTPS with TLS 1.3, randomized sums and overflow recovery.
+It also verifies JSON and gzip over HTTP/HTTPS, all source fields and extensions,
+empty datasets, counts above 128, mixed pipelines, encoding negotiation, total
+overflow, buffer reuse and concurrent clients using an independent JSON parser.
 Linux also checks workers under restricted affinity.
 These are correctness checks. Use HttpArena's runner and `validate.sh` for
 its full validation and timed workloads.

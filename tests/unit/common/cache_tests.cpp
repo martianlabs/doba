@@ -66,6 +66,7 @@ DOBA_TEST("cache bounds resident entries and promotes sequential hits") {
 DOBA_TEST("cache bounds resident cost independently of retained responses") {
   cache<std::string> value({.max_cost = 6});
   auto old = value.try_get_or_load("old", 6, [] { return text("old"); });
+  DOBA_EXPECT(old != nullptr);
   auto fresh = value.try_get_or_load("new", 5, [] { return text("new"); });
   DOBA_EXPECT(fresh != nullptr);
   DOBA_EXPECT(!value.find("old"));
@@ -263,6 +264,7 @@ DOBA_TEST("cache obsolete completion cannot remove or overwrite a newer load") {
       new_release.open();
       second.join();
       DOBA_EXPECT_EQUAL(value.find("file"), fresh);
+      DOBA_EXPECT(fresh != nullptr);
       DOBA_EXPECT_EQUAL(*fresh, "new");
     }
   }
@@ -410,19 +412,33 @@ DOBA_TEST("cache concurrent publication respects resident and loader bounds") {
 DOBA_TEST("cache concurrent hits retain valid values across invalidation") {
   cache<std::string> value;
   auto pinned = value.try_get_or_load("file", 4, [] { return text("data"); });
-  manual_event start;
+  DOBA_EXPECT(pinned != nullptr);
+  manual_event start, retained, release;
+  std::atomic<unsigned> arrivals{0};
   std::atomic<bool> good{true};
   std::vector<std::jthread> workers;
+  scope_exit cleanup([&] {
+    start.open();
+    release.open();
+    workers.clear();
+  });
   for (int i = 0; i < 8; ++i)
     workers.emplace_back([&] {
       start.wait();
+      auto held = value.find("file");
+      if (held != pinned) good = false;
+      if (arrivals.fetch_add(1) + 1 == 8) retained.open();
+      release.wait();
+      if (!held || *held != "data") good = false;
       for (int j = 0; j < 1000; ++j) {
         auto hit = value.find("file");
         if (hit && hit != pinned) good = false;
       }
     });
   start.open();
+  DOBA_EXPECT(retained.wait_for());
   value.erase("file");
+  release.open();
   workers.clear();
   DOBA_EXPECT(good.load());
   DOBA_EXPECT(!value.find("file"));
@@ -443,5 +459,6 @@ DOBA_TEST("cache recursive same key load bypasses instead of waiting") {
     return nested ? nested : text("ok");
   });
   DOBA_EXPECT(!called);
+  DOBA_EXPECT(result != nullptr);
   DOBA_EXPECT_EQUAL(*result, "ok");
 }

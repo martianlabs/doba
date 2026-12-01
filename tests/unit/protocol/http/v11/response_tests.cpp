@@ -992,16 +992,25 @@ DOBA_TEST("informational 204 205 and 304 responses never serialize bodies") {
 // | [>] serialized views borrow response storage                ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("serialized views borrow response storage") {
-  response value;
+  std::string head_storage, body_storage;
+  response value(policies::kDefaultMaxResponseHeadSize,
+                 policies::kDefaultResponseBodyMemoryThreshold,
+                 head_storage, body_storage);
   value.created_201();
   value.set_header("Date", "fixed").set_body("original");
   auto serialized = value.serialize();
-  DOBA_EXPECT(!serialized.head.empty());
-  const std::string prefix(wire_prefix(serialized));
-  value.internal_server_error_500().set_body("replacement");
-  DOBA_EXPECT_EQUAL(prefix,
+  DOBA_EXPECT_EQUAL(serialized.head.data(), head_storage.data());
+  DOBA_EXPECT_EQUAL(serialized.body.data(), body_storage.data());
+  DOBA_EXPECT_EQUAL(serialized.head.size(), head_storage.size());
+  DOBA_EXPECT_EQUAL(serialized.body.size(), 8);
+  DOBA_EXPECT_EQUAL(wire_prefix(serialized),
                     "HTTP/1.1 201 Created\r\nDate: fixed\r\n"
                     "Content-Length: 8\r\n\r\noriginal");
+  // Change bytes in place: the views remain valid and must see these changes.
+  head_storage[0] = 'h';
+  body_storage[0] = 'O';
+  DOBA_EXPECT_EQUAL(serialized.head.front(), 'h');
+  DOBA_EXPECT_EQUAL(serialized.body.front(), 'O');
 }
 
 // +===========================================================================+
