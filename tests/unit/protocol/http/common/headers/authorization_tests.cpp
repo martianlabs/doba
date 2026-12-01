@@ -99,6 +99,17 @@ DOBA_TEST("check handles string view boundaries") {
   padded += "suffix";
   DOBA_EXPECT(
       authorization::check(std::string_view(padded.data(), seed.size())));
+  for (unsigned int byte = 0; byte <= 255; ++byte) {
+    std::string source = "Scheme note=\"";
+    source += static_cast<char>(byte);
+    source += '"';
+    const bool expected = byte == '\t' || byte == ' ' || byte == '!' ||
+                          (byte >= 0x23 && byte <= 0x5b) ||
+                          (byte >= 0x5d && byte <= 0x7e) || byte >= 0x80;
+    martianlabs::doba::tests::unit::test_helper::set_context(
+        "quoted byte " + std::to_string(byte));
+    DOBA_EXPECT_EQUAL(authorization::check(source), expected);
+  }
 }
 
 // +===========================================================================+
@@ -111,6 +122,7 @@ DOBA_TEST("check accepts credential alternatives") {
       "Scheme a\t=\tvalue",
       "Scheme ,a=b,,",
       "Scheme  ",
+      "Scheme first=one, second=two, third=three",
   };
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
@@ -130,5 +142,14 @@ DOBA_TEST("check rejects credential alternatives") {
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
     DOBA_EXPECT(!authorization::check(source));
+  }
+  for (const auto invalid : {"bad=", "=bad", "bad=\"x\"junk"}) {
+    for (const auto& list : {
+             std::string(invalid) + ", ok=value, tail=value",
+             "ok=value, " + std::string(invalid) + ", tail=value",
+             "ok=value, tail=value, " + std::string(invalid)}) {
+      martianlabs::doba::tests::unit::test_helper::set_context(list);
+      DOBA_EXPECT(!authorization::check("Scheme " + list));
+    }
   }
 }

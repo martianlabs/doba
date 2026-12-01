@@ -99,6 +99,22 @@ DOBA_TEST("check handles string view boundaries") {
   padded.push_back('\0');
   padded += "suffix";
   DOBA_EXPECT(referer::check(std::string_view(padded.data(), seed.size())));
+  for (unsigned int byte = 0; byte <= 255; ++byte) {
+    const bool hex_digit = (byte >= '0' && byte <= '9') ||
+                           (byte >= 'A' && byte <= 'F') ||
+                           (byte >= 'a' && byte <= 'f');
+    for (std::size_t slot = 1; slot <= 2; ++slot) {
+      std::string escaped = "%00";
+      escaped[slot] = static_cast<char>(byte);
+      for (const auto prefix : {"/path/", "?q="}) {
+        const std::string value = std::string(prefix) + escaped;
+        martianlabs::doba::tests::unit::test_helper::set_context(
+            std::string(prefix) + ", slot " + std::to_string(slot) +
+            ", byte " + std::to_string(byte));
+        DOBA_EXPECT_EQUAL(referer::check(value), hex_digit);
+      }
+    }
+  }
 }
 
 // +===========================================================================+

@@ -86,3 +86,6 @@ $RECYCLE.BIN/
 *.bak
 *.orig
 *.tmp
+
+# Documentation authoring dependencies
+docs/node_modules/

@@ -40,6 +40,9 @@ DOBA_TEST("check accepts valid values") {
       "Sun, 06 Nov 1994 08:49:37 GMT",
       "Monday, 06-Nov-94 08:49:37 GMT",
       "Mon Nov  6 08:49:37 1994",
+      "Sun, 00 Nov 1994 99:99:99 GMT",
+      "Sunday, 32-Nov-94 99:99:99 GMT",
+      "Sun Nov 32 99:99:99 1994",
   };
   for (const auto source : cases) {
     DOBA_EXPECT(expires::check(source));
@@ -102,6 +105,12 @@ DOBA_TEST("check rejects incomplete and corrupted date fields") {
       "Sun Nov  6 08:49:37 1994",
   };
   for (const auto seed : seeds) {
+    for (const char suffix : {'\0', ' ', 'x'}) {
+      martianlabs::doba::tests::unit::test_helper::set_context(
+          std::string(seed) + ", suffix " +
+          std::to_string(static_cast<unsigned char>(suffix)));
+      DOBA_EXPECT(!expires::check(std::string(seed) + suffix));
+    }
     for (std::size_t position = 0; position < seed.size(); ++position) {
       martianlabs::doba::tests::unit::test_helper::set_context(
           std::string(seed) + ", position " + std::to_string(position));

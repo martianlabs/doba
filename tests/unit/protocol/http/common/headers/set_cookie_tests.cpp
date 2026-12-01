@@ -99,6 +99,20 @@ DOBA_TEST("check handles string view boundaries") {
   padded.push_back('\0');
   padded += "suffix";
   DOBA_EXPECT(set_cookie::check(std::string_view(padded.data(), seed.size())));
+  for (unsigned int byte = 0; byte <= 255; ++byte) {
+    const bool cookie_octet =
+        byte == 0x21 || (byte >= 0x23 && byte <= 0x2b) ||
+        (byte >= 0x2d && byte <= 0x3a) ||
+        (byte >= 0x3c && byte <= 0x5b) || (byte >= 0x5d && byte <= 0x7e);
+    const std::string middle(1, static_cast<char>(byte));
+    martianlabs::doba::tests::unit::test_helper::set_context(
+        "byte " + std::to_string(byte));
+    DOBA_EXPECT_EQUAL(set_cookie::check("a=x" + middle + "y"), cookie_octet);
+    DOBA_EXPECT_EQUAL(set_cookie::check("a=\"x" + middle + "y\""),
+                      cookie_octet);
+    DOBA_EXPECT_EQUAL(set_cookie::check("a=b; Extension=x" + middle + "y"),
+                      byte >= 0x20 && byte <= 0x7e && byte != ';');
+  }
 }
 
 // +===========================================================================+
@@ -130,5 +144,16 @@ DOBA_TEST("check rejects attribute boundaries") {
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
     DOBA_EXPECT(!set_cookie::check(source));
+  }
+  for (const char control : {'\0', '\r', '\n', '\x7f'}) {
+    const std::string invalid = "Extension=x" + std::string(1, control) + "y";
+    for (const auto& value : {"a=b; " + invalid + "; Secure; HttpOnly",
+                             "a=b; Secure; " + invalid + "; HttpOnly",
+                             "a=b; Secure; HttpOnly; " + invalid}) {
+      martianlabs::doba::tests::unit::test_helper::set_context(
+          "attribute byte " +
+          std::to_string(static_cast<unsigned char>(control)));
+      DOBA_EXPECT(!set_cookie::check(value));
+    }
   }
 }

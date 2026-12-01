@@ -93,6 +93,22 @@ DOBA_TEST("check handles string view boundaries") {
   const std::string obs_text(1, static_cast<char>(0x80));
   DOBA_EXPECT(user_agent::check("doba/1.0 (" + obs_text + ")"));
   DOBA_EXPECT(!user_agent::check("doba" + obs_text + "/1.0"));
+  for (unsigned int byte = 0; byte <= 255; ++byte) {
+    const std::string middle(1, static_cast<char>(byte));
+    const bool comment_byte =
+        byte == '\t' || byte == ' ' || (byte >= 0x21 && byte <= 0x27) ||
+        (byte >= 0x2a && byte <= 0x5b) ||
+        (byte >= 0x5d && byte <= 0x7e) || byte >= 0x80;
+    const bool quoted_pair = byte == '\t' ||
+                             (byte >= 0x20 && byte <= 0x7e) || byte >= 0x80;
+    martianlabs::doba::tests::unit::test_helper::set_context(
+        "comment byte " + std::to_string(byte));
+    DOBA_EXPECT_EQUAL(user_agent::check("Product (" + middle + ")"),
+                      comment_byte);
+    DOBA_EXPECT_EQUAL(
+        user_agent::check("Product (" + std::string(1, '\\') + middle + ")"),
+        quoted_pair);
+  }
 }
 
 // +===========================================================================+
@@ -104,6 +120,8 @@ DOBA_TEST("check accepts product and comment boundaries") {
       "Product\t(comment)\tOther",
       "Product (a\\)b\\(c)",
       "Product ()",
+      "First/1 Second/2 Third/3",
+      "First/1 (a) Second/2 (b) Third/3",
   };
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
@@ -120,6 +138,13 @@ DOBA_TEST("check rejects product and comment boundaries") {
       "Product(comment)",   "Product (unterminated",
       "Product (a\\",       "Product (a)junk",
       "Product/1, Other/2",
+      "Product ",
+      "Product\t",
+      "Product/1 Other/",
+      "Product/1 Other//2",
+      "Product/1 Other/2/3",
+      "Product/1 Broken/ Last/3",
+      "Product/1 (ok) Broken/ Last/3",
   };
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);

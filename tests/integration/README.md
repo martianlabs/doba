@@ -32,7 +32,7 @@ reject extra clients and check that admitted clients still work. Freed slots
 must be usable again without a restart.
 
 [TLS has its own groups](tls/README.md). Both transports follow the
-[TCP contract](../../docs/reference/transport/tcp.md#runtime-contract): the
+[TCP contract](../../docs/content/reference/transport/tcp.md#runtime-contract): the
 transport delivers processing turns; the engine owns its coroutines and reply order.
 
 <a name="drain-it-start-it-again"></a>

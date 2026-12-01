@@ -20,7 +20,7 @@
 and Windows. Bring your own protocol or use the HTTP/1.1 engine that ships
 with doba. Both work over TCP, with optional TLS when you need encryption.
 
-[Read the docs](docs/README.md)
+[Read the docs](docs/content/overview/index.md)
 
 <a name="okay-how-fast"></a>
 <h2>
@@ -46,17 +46,17 @@ and a **1 Gbps public connection**, upgradable to **25 Gbps**.
 <a href="resources/benchmarks/benchmark-summary.svg#gh-light-mode-only" title="Open full-size light card">
   <picture>
     <source media="(max-width: 600px)" srcset="resources/benchmarks/benchmark-summary-narrow.svg">
-    <img src="resources/benchmarks/benchmark-summary.svg" alt="HttpArena local run on Scaleway, 2026-11-10. doba ranks 1 of 21 with 7,256.51 overall points, 6.4% more points than spliffy. Upstream totals include completeness. Top 15 shown. Overall ranking, not a claim of winning every profile. Reference-model verification is incomplete; see docs/benchmarks/README.md." width="100%">
+    <img src="resources/benchmarks/benchmark-summary.svg" alt="HttpArena local run on Scaleway, 2026-11-10. doba ranks 1 of 21 with 7,256.51 overall points, 6.4% more points than spliffy. Upstream totals include completeness. Top 15 shown. Overall ranking, not a claim of winning every profile. Reference-model verification is incomplete; see docs/content/performance/benchmarks.md." width="100%">
   </picture>
 </a>
 <a href="resources/benchmarks/benchmark-summary-dark.svg#gh-dark-mode-only" title="Open full-size dark card">
   <picture>
     <source media="(max-width: 600px)" srcset="resources/benchmarks/benchmark-summary-narrow-dark.svg">
-    <img src="resources/benchmarks/benchmark-summary-dark.svg" alt="HttpArena local run on Scaleway, 2026-11-10. doba ranks 1 of 21 with 7,256.51 overall points, 6.4% more points than spliffy. Upstream totals include completeness. Top 15 shown. Overall ranking, not a claim of winning every profile. Reference-model verification is incomplete; see docs/benchmarks/README.md." width="100%">
+    <img src="resources/benchmarks/benchmark-summary-dark.svg" alt="HttpArena local run on Scaleway, 2026-11-10. doba ranks 1 of 21 with 7,256.51 overall points, 6.4% more points than spliffy. Upstream totals include completeness. Top 15 shown. Overall ranking, not a claim of winning every profile. Reference-model verification is incomplete; see docs/content/performance/benchmarks.md." width="100%">
   </picture>
 </a>
 
-[See all 11 workloads, peak RAM, and how we measured them](docs/benchmarks/README.md).
+[See all 11 workloads, peak RAM, and how we measured them](docs/content/performance/benchmarks.md).
 
 <a name="no-magic-a-few-deliberate-choices"></a>
 <h2>
@@ -73,7 +73,7 @@ transport looks after the connection and moves the bytes. Want to encrypt
 the conversation later? Sure, you can switch to TLS and keep the protocol you
 already wrote.
 
-[How protocols and transports fit together](docs/guide/02-core-model.md)
+[How protocols and transports fit together](docs/content/learn/core-model.md)
 
 <a name="hello-world-lets-not-overcomplicate-it"></a>
 <h2>
@@ -108,7 +108,7 @@ int main() {
 }
 ```
 
-[Build and run your first server](docs/guide/01-getting-started.md)
+[Build and run your first server](docs/content/learn/getting-started.md)
 
 <a name="fast-is-nice-correct-is-non-negotiable"></a>
 <h2>
@@ -142,7 +142,7 @@ Here's what we put doba through before letting it brag about being fast.
 And yes, **the normal suite runs in Release, optimizations and all**. That's
 the code we care about running.
 
-[See what we test and how we measure coverage](docs/coverage/README.md)
+[See what we test and how we measure coverage](docs/content/performance/coverage.md)
 
 ---
 

@@ -22,6 +22,8 @@
 // implied. See the License for the specific language governing
 // permissions and limitations under the License.
 
+#include <cstddef>
+#include <limits>
 #include <string>
 #include <string_view>
 
@@ -112,6 +114,17 @@ DOBA_TEST("check accepts range alternatives") {
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
     DOBA_EXPECT(content_range::check(source));
+  }
+  const std::string maximum =
+      std::to_string(std::numeric_limits<std::size_t>::max());
+  for (const auto& number : {maximum, maximum + "0", std::string(4096, '9')}) {
+    for (const auto& value : {"bytes " + number + "-" + number + "/" + number,
+                             "bytes " + number + "-" + number + "/*",
+                             "bytes */" + number}) {
+      martianlabs::doba::tests::unit::test_helper::set_context(value);
+      DOBA_EXPECT(content_range::check(value));
+      DOBA_EXPECT(!content_range::check(value + "x"));
+    }
   }
 }
 

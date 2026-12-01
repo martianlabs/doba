@@ -341,7 +341,7 @@ This adapter uses doba's HTTP server and router, which expose statically compose
 global and route middleware. Its metadata declares all four completeness axes.
 No artificial middleware is installed in measured handlers: HttpArena assesses
 this axis from the available API. See the
-[middleware reference](../../../../docs/reference/protocol/http/common/middleware_chain.md).
+[middleware reference](../../../../docs/content/reference/protocol/http/common/middleware_chain.md).
 The declaration remains subject to upstream review.
 
 Set `DOBA_REF` to the published tag or immutable commit containing middleware

@@ -98,6 +98,17 @@ DOBA_TEST("check handles string view boundaries") {
   padded += "suffix";
   DOBA_EXPECT(
       www_authenticate::check(std::string_view(padded.data(), seed.size())));
+  for (unsigned int byte = 0; byte <= 255; ++byte) {
+    std::string source = "Scheme note=\"";
+    source += static_cast<char>(byte);
+    source += '"';
+    const bool expected = byte == '\t' || byte == ' ' || byte == '!' ||
+                          (byte >= 0x23 && byte <= 0x5b) ||
+                          (byte >= 0x5d && byte <= 0x7e) || byte >= 0x80;
+    martianlabs::doba::tests::unit::test_helper::set_context(
+        "quoted byte " + std::to_string(byte));
+    DOBA_EXPECT_EQUAL(www_authenticate::check(source), expected);
+  }
 }
 
 // +===========================================================================+
@@ -109,6 +120,7 @@ DOBA_TEST("check accepts challenge transitions") {
       "Scheme a=\"x,y\", b=z, Other token",
       "Scheme a=b, , c=d,Other e=f, g=h",
       "Scheme a=\"\",Other b=\"x\\\"y\"",
+      "Scheme a=b, Other, Third e=f, g=h",
   };
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
@@ -124,6 +136,8 @@ DOBA_TEST("check rejects challenge transitions") {
       "a=b",           "Scheme token, a=b",
       "Scheme, a=b",   "Scheme a=b, Other token, c=d",
       "Scheme\ttoken", "Scheme a=\"x\"z",
+      "Scheme a=b, Other, c=d",
+      "Scheme a=b, Other, Third, c=d",
   };
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);

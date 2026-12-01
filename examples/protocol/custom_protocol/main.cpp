@@ -112,11 +112,13 @@ struct custom_protocol {
 // +---------------------------------------------------------------------------+
 // /////////////////////////////////////////////////////////////////////////////
 int main() {
+  // docs:begin compose-server
   auto create_engine = []() { return custom_protocol{}; };
   martianlabs::doba::server<
       custom_protocol, transport::tcp<custom_protocol, decltype(create_engine)>>
       server({.ip = "0.0.0.0", .port = "8080"}, create_engine);
   server.start();
+  // docs:end compose-server
   martianlabs::doba::common::signaler::wait();
   server.stop();
   return 0;

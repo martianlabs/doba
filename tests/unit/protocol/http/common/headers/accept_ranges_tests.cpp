@@ -59,6 +59,15 @@ DOBA_TEST("check rejects invalid values") {
   for (const auto source : cases) {
     DOBA_EXPECT(!accept_ranges::check(source));
   }
+  for (const auto invalid : {"bad unit", "unit=1", "unit/other"}) {
+    for (const auto& list : {
+             std::string(invalid) + ", bytes, other-unit",
+             "bytes, " + std::string(invalid) + ", other-unit",
+             "bytes, other-unit, " + std::string(invalid)}) {
+      martianlabs::doba::tests::unit::test_helper::set_context(list);
+      DOBA_EXPECT(!accept_ranges::check(list));
+    }
+  }
 }
 
 // +===========================================================================+

@@ -87,6 +87,17 @@ DOBA_TEST("check handles string view boundaries") {
   padded.push_back('\0');
   padded += "suffix";
   DOBA_EXPECT(pragma::check(std::string_view(padded.data(), seed.size())));
+  for (unsigned int byte = 0; byte <= 255; ++byte) {
+    std::string source = "note=\"";
+    source += static_cast<char>(byte);
+    source += '"';
+    const bool expected = byte == '\t' || byte == ' ' || byte == '!' ||
+                          (byte >= 0x23 && byte <= 0x5b) ||
+                          (byte >= 0x5d && byte <= 0x7e) || byte >= 0x80;
+    martianlabs::doba::tests::unit::test_helper::set_context(
+        "quoted byte " + std::to_string(byte));
+    DOBA_EXPECT_EQUAL(pragma::check(source), expected);
+  }
 }
 
 // +===========================================================================+
@@ -98,6 +109,7 @@ DOBA_TEST("check accepts quoted directive boundaries") {
       "extension=\"a,b;c\", other=value",
       "extension=\"a\\\"b\\\\c\"",
       ",,extension=v,,",
+      "first=one, second=two, third=three",
   };
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
@@ -116,5 +128,12 @@ DOBA_TEST("check rejects quoted directive boundaries") {
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
     DOBA_EXPECT(!pragma::check(source));
+    for (const auto& list : {
+             std::string(source) + ", no-cache, no-cache",
+             "no-cache, " + std::string(source) + ", no-cache",
+             "no-cache, no-cache, " + std::string(source)}) {
+      martianlabs::doba::tests::unit::test_helper::set_context(list);
+      DOBA_EXPECT(!pragma::check(list));
+    }
   }
 }

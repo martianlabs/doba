@@ -28,6 +28,6 @@ Every group and socket wait has a deadline.
 The checked-in `cert.pem` and `key.pem` are public test credentials.
 Keep them out of deployments.
 
-For the supported behavior, see the [TLS test map](../../../docs/reference/transport/tls-validation.md).
+For the supported behavior, see the [TLS test map](../../../docs/content/reference/transport/tls-validation.md).
 The handshake test doesn't add a timeout to the library; connection exhaustion
 and longer stress runs still need separate checks.

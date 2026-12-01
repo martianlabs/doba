@@ -1,0 +1,26 @@
+<a id="if-modified-since"></a>
+
+# if_modified_since
+
+
+
+**Header:** [include/protocol/http/common/headers/if_modified_since.h](../../../../../../../include/protocol/http/common/headers/if_modified_since.h)
+
+Uses `date::check` for the three supported date layouts. It does not validate calendar ranges or compare a resource modification time.
+
+<a id="api"></a>
+<a id="type-if-modified-since"></a>
+
+## if_modified_since
+
+Stateless checker in `martianlabs::doba::protocol::http::headers`.
+
+<a id="method-check"></a>
+
+## check
+
+```cpp
+static constexpr bool check(std::string_view sv);
+```
+
+Returns `true` when the supplied value passes the checks above, otherwise `false`. The checker borrows the text for the call and does not retain or modify it.

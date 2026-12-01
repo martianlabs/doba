@@ -62,7 +62,7 @@ The original inventory and logs are in `out/security-audit/2026-11-04`.
 
 <a name="1-response-oracles-could-accept-malformed-output"></a>
 
-### <a href="../resources/docs/reference/entry-accent.svg#gh-light-mode-only"><img src="../resources/docs/reference/entry-accent.svg" alt="" width="4" height="20"></a><a href="../resources/docs/reference/entry-accent-dark.svg#gh-dark-mode-only"><img src="../resources/docs/reference/entry-accent-dark.svg" alt="" width="4" height="20"></a> The response checker was too forgiving
+###  The response checker was too forgiving
 
 The old TLS helper accepted duplicate Content-Length, CL with Transfer-Encoding
 and status 099. The C++ helper also missed invalid field/status cases.
@@ -71,7 +71,7 @@ This was a checker bug; it didn't show that doba sent those replies.
 
 <a name="2-child-sanitizer-findings-could-be-discarded"></a>
 
-### <a href="../resources/docs/reference/entry-accent.svg#gh-light-mode-only"><img src="../resources/docs/reference/entry-accent.svg" alt="" width="4" height="20"></a><a href="../resources/docs/reference/entry-accent-dark.svg#gh-dark-mode-only"><img src="../resources/docs/reference/entry-accent-dark.svg" alt="" width="4" height="20"></a> Good replies could hide bad shutdowns
+###  Good replies could hide bad shutdowns
 
 Some wrappers threw away stderr when stopping a child server. They now inspect
 it too. Tests feed them ASan/LSan/MSan/TSan/UBSan reports from children that exit
@@ -79,7 +79,7 @@ zero and require failure. Harmless sanitizer startup messages remain okay.
 
 <a name="3-reader-coverage-needed-a-realistic-admission-window"></a>
 
-### <a href="../resources/docs/reference/entry-accent.svg#gh-light-mode-only"><img src="../resources/docs/reference/entry-accent.svg" alt="" width="4" height="20"></a><a href="../resources/docs/reference/entry-accent-dark.svg#gh-dark-mode-only"><img src="../resources/docs/reference/entry-accent-dark.svg" alt="" width="4" height="20"></a> Readers needed a busier test
+###  Readers needed a busier test
 
 A one-slot fixture wasn't enough. The new socket case uses default HTTP limits,
 three clients, ten requests each and one/four workers. It mixes sync/async
@@ -88,7 +88,7 @@ order, forbidden successors and released source owners.
 
 <a name="4-a-shutdown-test-inferred-scheduling-from-sleeps"></a>
 
-### <a href="../resources/docs/reference/entry-accent.svg#gh-light-mode-only"><img src="../resources/docs/reference/entry-accent.svg" alt="" width="4" height="20"></a><a href="../resources/docs/reference/entry-accent-dark.svg#gh-dark-mode-only"><img src="../resources/docs/reference/entry-accent-dark.svg" alt="" width="4" height="20"></a> Sleeping was not synchronization
+###  Sleeping was not synchronization
 
 A Windows stop test guessed its phase with sleeps and never inspected its
 8 MiB reply. It now holds the callback, observes listener refusal, checks that
@@ -331,3 +331,176 @@ cases have an assessment and 793 remain pending, alongside 18 supporting probes.
 The register still reconciles 1,406 declarations. Stage 4 stays open for the
 remaining common-field grammars, message cases and HTTP integration behavior;
 the allocation-observation gap `A24` remains assigned to stage 10.
+
+**Negotiation, ranges and CORS grammar block.** Another 60 cases now have a
+manual assessment, across twelve common-header files. Invalid list members are
+checked before, between and after valid members. These are syntax checkers;
+their tests do not certify codec selection or a CORS authorization policy.
+
+Seven compiled controls exposed false greens in the original translation units:
+three negotiation checkers could validate just the first member, while ranges
+and three CORS list wrappers could miss an invalid interior member. The revised
+tests reject all seven. Three more controls were already detected by the old
+tests: empty ranges, case-insensitive credentials and the same interior-skipping
+fault through Request-Headers. Those count as existing checks, not new fixes.
+
+The whole unit suite passes on Linux and Windows with strict warnings. All 60
+scoped cases pass Linux Clang ASan/UBSan. Temporary builds and copied faults stay
+outside the repo under `doba-test-audit-20261201-stage4-negotiation`.
+
+Stage 4 has 479 distinct assessed cases and 367 pending. Globally, 655 test cases
+have an assessment and 733 remain pending. The 1,406 declarations still reconcile
+with the native runner listings. The stage stays open for the remaining common
+field grammars, message tests and HTTP integration behavior.
+
+Reconciliation also detected external commit `a14e9ed`, which adds JSON/gzip
+verification to the HttpArena adapter tests. Its earlier standalone assessment
+is archived and pending reassessment in stage 9; the old missing-JSON conclusion
+does not describe the new source. This block does not validate those changes.
+
+**Authentication, cache directives and Vary block.** We reviewed another 32 cases
+in six files. Five quoted-value paths now compare all 256 unescaped bytes against
+an explicit alphabet. Parameter/directive lists check malformed members in each
+selected position, with valid three-member lists as positive controls.
+Challenge tests also check that a bare scheme ends the previous parameter list
+and that a later challenge can open its own list.
+
+Nine compiled controls passed the original selected translation units and fail
+with the strengthened tests: four incorrect ASCII-only wrapper guards, one stale
+challenge state and four skipped interior members. Cache-Control already caught
+the ASCII-only control. These observations concern the selected files; they do
+not establish that the whole original repository suite would pass each fault.
+The experiments use copied code and do not report production-library defects.
+
+The whole unit suite passes on Linux and Windows with strict warnings. All 32
+scoped cases pass Linux Clang ASan/UBSan. Temporary builds, copied faults and logs
+stay outside the repo under `doba-test-audit-20261201-stage4-auth-cache`.
+
+Stage 4 now has 511 distinct assessed cases and 335 pending. Globally, 687 test
+cases have an assessment and 701 remain pending. The 1,406 declarations still
+reconcile with native listings. Syntax checks here do not verify credentials,
+perform a challenge exchange, enforce caching policy or define cache keys.
+
+**Dates and conditional fields block.** Another 50 cases now have a manual
+assessment, across ten files. Date-name tests keep all weekday/month combinations
+and reject selected lowercase initials. Date wrappers check their documented
+digit-only numeric fields, and all three layouts reject selected appended bytes.
+Tag-list tests place malformed members before, between and after valid tags,
+with a valid three-member list as calibration. If-Range now checks all 256 payload
+bytes in both strong and weak tag forms.
+
+Four compiled controls passed the original selected translation units and fail
+with the strengthened tests: case-insensitive month matching, two tag parsers
+skipping interior members, and an ASCII-only If-Range guard. ETag already rejected
+the ASCII-only control; Retry-After already rejected conversion through size_t.
+These are scoped observations of selected test files, not proof that the whole
+original repository suite would pass each fault or reports of production bugs.
+
+The whole unit suite passes on Linux and Windows with strict warnings. All 50
+scoped cases pass Linux Clang ASan/UBSan. Temporary builds, copied faults and logs
+stay outside the repo under `doba-test-audit-20261201-stage4-dates`.
+
+Stage 4 has 561 distinct assessed cases and 285 pending. Globally, 737 test cases
+have an assessment and 651 remain pending; all 1,406 declarations still reconcile
+with native listings. The stage stays open. These field checkers validate syntax,
+not calendar validity, resource preconditions, cache freshness or retry timing.
+
+**Content metadata block.** We reviewed another 24 cases in five files:
+Content-Encoding, Content-Language, Content-Location, Content-Range and
+Content-Type. Coding/language lists now reject malformed members in each selected
+position, with valid three-member lists as calibration. Empty slots remain
+allowed. Media-type parameters get the same position checks and an explicit
+256-byte alphabet check inside quoted values.
+
+Three compiled controls passed the original selected translation units and fail
+with the strengthened tests: two skipped interior members and an unsatisfied
+range length converted through size_t. Large decimal values now cover all three
+range forms, with trailing junk rejected. Fragment acceptance and a required
+parameter after an empty semicolon slot were already detected by the old tests.
+These observations concern selected files, not a passing full original suite
+under each fault or defects reported in production code.
+
+The whole unit suite passes on Linux and Windows with strict warnings. All 24
+scoped cases pass Linux Clang ASan/UBSan. Temporary builds, copied faults and logs
+stay outside the repo under `doba-test-audit-20261201-stage4-content`.
+
+Stage 4 has 585 distinct assessed cases and 261 pending. Globally, 761 test cases
+have an assessment and 627 remain pending. All 1,406 declarations still reconcile
+with native listings. The stage stays open; these checks do not decode bodies,
+look up registered codecs/languages, resolve URIs or enforce numeric range
+semantics.
+
+**Cookies and injection samples block.** Another 13 cases now have a manual
+assessment, across three files. Malformed cookie pairs and control-bearing
+attributes reject in first, interior and final positions, with valid lists as
+calibration. Set-Cookie compares all 256 payload bytes separately for quoted and
+unquoted cookie values and for its opaque attribute text.
+
+The field-level injection matrix grows from 31 to all 52 public common-header
+checkers. Each selected reference sample must first accept; a bounded view must
+ignore an invalid suffix. Every position then rejects C0 bytes except HTAB,
+which some field grammars permit, and also DEL. Three CRLF/folding suffixes are
+checked separately. This reviews two matrix cases, not the pending grammar cases
+of every checker, and it does not certify end-to-end response splitting behavior.
+
+Three compiled controls passed the original selected translation units and fail
+with the strengthened tests: skipped interior Cookie pairs, skipped interior
+Set-Cookie attributes and an invalid control admitted inside a quoted value.
+Cookie already caught the backslash control. These are scoped observations of
+selected files, not passing full original-suite runs or production bug reports.
+
+The whole unit suite passes on Linux and Windows with strict warnings. All 13
+scoped cases pass Linux Clang ASan/UBSan. Temporary builds, copied faults and logs
+stay outside the repo under `doba-test-audit-20261201-stage4-cookies`.
+
+Stage 4 has 598 distinct assessed cases and 248 pending. Globally, 774 test cases
+have an assessment and 614 remain pending. All 1,406 declarations still reconcile
+with native listings. The stage stays open; cookie storage and attribute semantics
+are outside these syntax checks.
+
+**Connection and method fields block.** Another 14 cases now have a manual
+assessment, across Allow, Keep-Alive and Proxy-Connection. Malformed list members
+reject in first, interior and final positions, with valid three-member lists as
+calibration. Whitespace-only interior slots retain their allowed empty-element
+behavior. Keep-Alive also compares all 256 unescaped quoted payload bytes against
+an independent explicit alphabet.
+
+Four compiled controls passed the original selected translation units and fail
+with the strengthened tests: three skipped interior members and an ASCII-only
+Keep-Alive guard. Allow already detected bypassed token validation. The new
+evidence extends `A33` and `A34`; these are selected-file observations, not claims
+that the full original suite passed each fault or production bug reports.
+
+The whole unit suite passes on Linux and Windows with strict warnings. All 14
+scoped cases pass Linux Clang ASan/UBSan. Two initial launches timed out in
+automatic permission review; each retry succeeded. No test result was inferred
+from a launch that did not run. Temporary builds, copied faults and logs stay
+outside the repo under `doba-test-audit-20261201-stage4-connection`.
+
+Stage 4 has 612 distinct assessed cases and 234 pending. Globally, 788 test cases
+have an assessment and 600 remain pending. All 1,406 declarations still reconcile
+with native listings. The stage stays open; these field syntax checks do not
+compare registered routes, change connection lifetime or configure timeouts.
+
+**URI, origin and mailbox block.** Another 20 cases now have a manual assessment,
+across Location, Referer, Origin and From. Both percent-escape hex slots are
+checked against all 256 candidate bytes in paths and queries, plus Location
+fragments. From gets an independent 256-byte check for its supported quoted
+local-part path. Malformed origins reject in each selected list position; empty
+hosts/ports and large decimal ports retain the documented syntax-only contract.
+
+Four compiled controls passed the original selected translation units and fail
+with the strengthened tests: skipped interior origins, two missing second-hex
+checks and an ASCII-only From guard. The original tests already caught disabled
+Location fragments and ignored empty Origin elements. These are selected-file
+observations, not passing full original-suite runs or production bug reports.
+The new evidence records `A43`/`A44` and extends `A34`.
+
+The whole unit suite passes on Linux and Windows with strict warnings. All 20
+scoped cases pass Linux Clang ASan/UBSan. Temporary builds, copied faults and logs
+stay outside the repo under `doba-test-audit-20261201-stage4-uri`.
+
+Stage 4 has 632 distinct assessed cases and 214 pending. Globally, 808 test cases
+have an assessment and 580 remain pending. All 1,406 declarations still reconcile
+with native listings. The stage stays open; these checks do not resolve URIs,
+establish origin trust, look up domains or verify mailbox delivery.

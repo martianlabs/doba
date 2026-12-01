@@ -91,6 +91,17 @@ DOBA_TEST("check handles string view boundaries") {
   padded.push_back('\0');
   padded += "suffix";
   DOBA_EXPECT(from::check(std::string_view(padded.data(), seed.size())));
+  for (unsigned int byte = 0; byte <= 255; ++byte) {
+    std::string value = "\"";
+    value += static_cast<char>(byte);
+    value += "\"@example.com";
+    const bool quoted_byte = byte == '\t' || byte == ' ' || byte == '!' ||
+                             (byte >= 0x23 && byte <= 0x5b) ||
+                             (byte >= 0x5d && byte <= 0x7e) || byte >= 0x80;
+    martianlabs::doba::tests::unit::test_helper::set_context(
+        "quoted local byte " + std::to_string(byte));
+    DOBA_EXPECT_EQUAL(from::check(value), quoted_byte);
+  }
 }
 
 // +===========================================================================+

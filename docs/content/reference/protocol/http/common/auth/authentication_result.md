@@ -1,0 +1,99 @@
+<a id="authentication-result"></a>
+
+# authentication_result
+
+
+
+**Header:** [include/protocol/http/common/auth/authentication_result.h](../../../../../../../include/protocol/http/common/auth/authentication_result.h)
+
+Provides the authentication result protocol component.
+
+### protocol::http::auth
+
+[authentication_status](#enum-authentication-status) ·
+[authentication_result](#type-authentication-result)
+
+### protocol::http::auth::authentication_result
+
+[status](#field-status) ·
+[challenge](#field-challenge)
+
+<a id="api"></a>
+
+## API
+
+
+
+<a id="enum-authentication-status"></a>
+
+## authentication_status
+
+**ENUM** · *protocol::http::auth*
+
+```cpp
+enum class authentication_status {
+  kAccepted,
+  kInvalidRequest,
+  kUnauthenticated,
+  kForbidden
+};
+```
+
+Enumerates authentication status values.
+
+**Values:**
+
+- **kAccepted:** The credential was accepted. Declaration: `kAccepted`.
+- **kInvalidRequest:** The request's authentication syntax is invalid. Declaration: `kInvalidRequest`.
+- **kUnauthenticated:** Authentication is required or the credential was rejected. Declaration: `kUnauthenticated`.
+- **kForbidden:** The authenticated caller is not permitted to access the resource. Declaration: `kForbidden`.
+
+**Source:** [include/protocol/http/common/auth/authentication_result.h](../../../../../../../include/protocol/http/common/auth/authentication_result.h)
+
+<a id="type-authentication-result"></a>
+
+## authentication_result
+
+**TYPE** · *protocol::http::auth*
+
+**Declaration synopsis:**
+
+```cpp
+struct authentication_result { ... };
+```
+
+Provides the authentication result protocol component.
+
+**Source:** [include/protocol/http/common/auth/authentication_result.h](../../../../../../../include/protocol/http/common/auth/authentication_result.h)
+
+<a id="field-status"></a>
+
+## status
+
+**FIELD** · *protocol::http::auth::authentication_result*
+
+```cpp
+authentication_status status{authentication_status::kUnauthenticated};
+```
+
+Stores the status value.
+
+**Value:** `{authentication_status::kUnauthenticated}`
+
+**Source:** [include/protocol/http/common/auth/authentication_result.h](../../../../../../../include/protocol/http/common/auth/authentication_result.h)
+
+<a id="field-challenge"></a>
+
+## challenge
+
+**FIELD** · *protocol::http::auth::authentication_result*
+
+```cpp
+std::string challenge;
+```
+
+Stores the challenge value.
+
+**Value:** No explicit initializer appears in this declaration.
+
+**Source:** [include/protocol/http/common/auth/authentication_result.h](../../../../../../../include/protocol/http/common/auth/authentication_result.h)

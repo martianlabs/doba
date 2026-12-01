@@ -1,0 +1,22 @@
+{
+  "name": "doba-documentation",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/check.mjs",
+    "release": "node scripts/build.mjs --release",
+    "reproduce": "node scripts/reproduce.mjs",
+    "review": "node scripts/review-changes.mjs",
+    "verify:artifact": "node scripts/artifact.mjs",
+    "check:examples": "node scripts/verify-examples.mjs",
+    "test": "node --test scripts/site.test.mjs scripts/source.test.mjs",
+    "dev": "node scripts/serve.mjs"
+  },
+  "dependencies": {
+    "highlight.js": "11.11.1",
+    "markdown-it": "14.1.0"
+  }
+}

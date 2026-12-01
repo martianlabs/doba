@@ -48,7 +48,7 @@ The tool streams progress and keeps commands, versions, hashes and test logs.
 
 <a name="aggregation-and-denominator"></a>
 
-### <a href="../../resources/docs/reference/entry-accent.svg#gh-light-mode-only"><img src="../../resources/docs/reference/entry-accent.svg" alt="" width="4" height="20"></a><a href="../../resources/docs/reference/entry-accent-dark.svg#gh-dark-mode-only"><img src="../../resources/docs/reference/entry-accent-dark.svg" alt="" width="4" height="20"></a> How we count
+###  How we count
 
 doba lives in headers, so the same code can appear in many executables.
 We export each executable with its own profiles, then combine the results:
@@ -70,7 +70,7 @@ run, even if the tool managed to write a report.
 
 <a name="regression-gates"></a>
 
-### <a href="../../resources/docs/reference/entry-accent.svg#gh-light-mode-only"><img src="../../resources/docs/reference/entry-accent.svg" alt="" width="4" height="20"></a><a href="../../resources/docs/reference/entry-accent-dark.svg#gh-dark-mode-only"><img src="../../resources/docs/reference/entry-accent-dark.svg" alt="" width="4" height="20"></a> Keep coverage from slipping
+###  Keep coverage from slipping
 
 The reviewed [Linux](baselines/linux.json) and [Windows](baselines/windows.json)
 baselines set a floor for each module. Losing a measured header or adding an

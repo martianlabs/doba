@@ -109,6 +109,17 @@ DOBA_TEST("check handles string view boundaries") {
   const std::string obs_text(1, static_cast<char>(0x80));
   DOBA_EXPECT(content_type::check("text/plain;note=\"" + obs_text + "\""));
   DOBA_EXPECT(!content_type::check("text/" + obs_text + "plain"));
+  for (unsigned int byte = 0; byte <= 255; ++byte) {
+    std::string source = "text/plain;note=\"";
+    source += static_cast<char>(byte);
+    source += '"';
+    const bool expected = byte == '\t' || byte == ' ' || byte == '!' ||
+                          (byte >= 0x23 && byte <= 0x5b) ||
+                          (byte >= 0x5d && byte <= 0x7e) || byte >= 0x80;
+    martianlabs::doba::tests::unit::test_helper::set_context(
+        "quoted byte " + std::to_string(byte));
+    DOBA_EXPECT_EQUAL(content_type::check(source), expected);
+  }
 }
 
 // +===========================================================================+
@@ -120,6 +131,7 @@ DOBA_TEST("check accepts parameter delimiters") {
       "x/y;a=\"a,b;c\";b=\"\"",
       "x/y;a=\"a\\\"b\\\\c\"",
       "x/y; ;a=b",
+      "x/y;first=one;second=two;third=three",
   };
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
@@ -138,5 +150,14 @@ DOBA_TEST("check rejects parameter delimiters") {
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
     DOBA_EXPECT(!content_type::check(source));
+  }
+  for (const auto invalid : {"bad=", "=bad", "bad=\"x\"junk"}) {
+    for (const auto& value : {
+             "x/y;" + std::string(invalid) + ";second=two;third=three",
+             "x/y;first=one;" + std::string(invalid) + ";third=three",
+             "x/y;first=one;second=two;" + std::string(invalid)}) {
+      martianlabs::doba::tests::unit::test_helper::set_context(value);
+      DOBA_EXPECT(!content_type::check(value));
+    }
   }
 }

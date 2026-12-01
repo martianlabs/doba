@@ -64,7 +64,7 @@ The header lists were updated on 2026-11-10 after declarations were split and
 transports moved. The totals and floors above were kept. Unmapped platform
 alternatives are still listed. Raw exports, hashes and logs, including the
 failed timer run, are in `out/reliability/2026-11-04`.
-The [public coverage page](../../docs/coverage/README.md) keeps the release history.
+The [public coverage page](../../docs/content/performance/coverage.md) keeps the release history.
 
 <a name="next-coverage-driven-work"></a>
 <h2>

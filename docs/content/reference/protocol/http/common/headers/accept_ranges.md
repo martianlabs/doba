@@ -1,0 +1,28 @@
+<a id="accept-ranges"></a>
+
+# accept_ranges
+
+
+
+**Header:** [include/protocol/http/common/headers/accept_ranges.h](../../../../../../../include/protocol/http/common/headers/accept_ranges.h)
+
+Requires at least one range-unit token. Tokens such as `none` are accepted without checking which units the server supports.
+
+<a id="api"></a>
+<a id="type-accept-ranges"></a>
+
+## accept_ranges
+
+Stateless checker in `martianlabs::doba::protocol::http::headers`.
+
+<a id="method-check"></a>
+
+## check
+
+```cpp
+static constexpr bool check(std::string_view sv);
+```
+
+Returns `true` when the supplied value passes the checks above, otherwise `false`. The checker borrows the text for the call and does not retain or modify it.
+
+List parsing skips empty comma elements and respects quoted commas. Spaces/tabs are trimmed before commas and after separators, but not uniformly at the outer edges; pass the field value after HTTP field-level trimming.

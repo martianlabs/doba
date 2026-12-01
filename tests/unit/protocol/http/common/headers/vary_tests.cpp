@@ -113,6 +113,13 @@ DOBA_TEST("check rejects wildcard list members") {
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
     DOBA_EXPECT(!vary::check(source));
+    for (const auto& list : {
+             std::string(source) + ", Accept, Accept",
+             "Accept, " + std::string(source) + ", Accept",
+             "Accept, Accept, " + std::string(source)}) {
+      martianlabs::doba::tests::unit::test_helper::set_context(list);
+      DOBA_EXPECT(!vary::check(list));
+    }
   }
 }
 
