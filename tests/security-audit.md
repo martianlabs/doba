@@ -504,3 +504,27 @@ Stage 4 has 632 distinct assessed cases and 214 pending. Globally, 808 test case
 have an assessment and 580 remain pending. All 1,406 declarations still reconcile
 with native listings. The stage stays open; these checks do not resolve URIs,
 establish origin trust, look up domains or verify mailbox delivery.
+
+**Range and product fields block.** Another 15 cases now have a manual assessment,
+across Range, Server and User-Agent. Closed, open and suffix byte ranges accept
+the size_t maximum, overflowing decimals and 4096-digit values as syntax, while
+appended junk rejects. Malformed range members reject in each selected position.
+Product tests keep valid three-product lists and reject malformed later products
+and trailing whitespace. Raw and escaped comment bytes get separate explicit
+256-byte alphabet checks.
+
+Three compiled controls passed the original selected translation units and fail
+with the strengthened tests: skipped interior ranges, a suffix converted through
+size_t and an ASCII-only Server guard. The original tests already caught arbitrary
+extension text admitted for bytes and the ASCII-only User-Agent guard. These are
+selected-file observations, not passing full original-suite runs or production
+bug reports. The evidence records `A45`, `A46` and `A47`.
+
+The whole doba_unit_tests group passes on Linux and Windows with strict warnings.
+All 15 scoped cases pass Linux Clang ASan/UBSan. Temporary builds, copied faults
+and logs stay outside the repo under `doba-test-audit-20261201-stage4-range-products`.
+
+Stage 4 has 647 distinct assessed cases and 199 pending. Globally, 823 test cases
+have an assessment and 565 remain pending. All 1,406 declarations still reconcile
+with native listings. The stage stays open; these checks do not compare ranges
+with a file size, identify capabilities or configure a running server.
