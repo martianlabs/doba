@@ -1,7 +1,12 @@
 <a name="bearer-authentication"></a>
 
-# Bearer authentication
+# Protect a route with a bearer token
 
+Let's keep a health endpoint public and protect another route with a token. You'll see your application validator decide whether the handler may run.
+
+<!-- tutorial-run -->
+
+## Walk through the example
 
 Register a Bearer provider with an application validator, then select
 it for **GET /private**. **GET /health** stays public. See the
@@ -13,19 +18,6 @@ The hard-coded credentials are for this demo. Use TLS to protect credentials
 in deployments using `https_server<>` with the optional TLS target, or an
 external TLS terminator. See the [HTTPS example](../https_hello_world/index.md).
 This TCP example binds to loopback for local testing.
-
-<a name="run-it"></a>
-
-## Run it
-
-
-From the repository root:
-
-```text
-cmake --preset msvc-debug
-cmake --build --preset build-debug --target bearer_auth
-./out/build/msvc-debug/examples/http/v11/bearer_auth/bearer_auth.exe
-```
 
 The server listens on port 8080 until interrupted. Run one authentication
 example at a time.
@@ -46,3 +38,7 @@ The first request returns **200** with **ok**. Valid credentials return
 **200** with **Authenticated with Bearer**. Missing or rejected credentials
 return **401** with a **WWW-Authenticate** challenge for Bearer; the
 protected handler does not run.
+
+## Make it yours
+
+Replace **demo-token** in the request with a different value. The private route should return **401** while the health route still works.

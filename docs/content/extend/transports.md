@@ -1,100 +1,40 @@
-# Bring your own transport.
-
-Keep the engine. Change delivery. Run an included protocol engine in memory,
-without opening a network listener. HTTP demonstrates engine reuse here;
-the generic server does not require HTTP types.
-
-## Your own transport
-
-
-The [custom_transport example][custom-transport] flips the experiment: it
-keeps doba's HTTP/1.1 engine and supplies a tiny in-memory transport. Its
-[source](../../../examples/transport/custom_transport/main.cpp) takes
-the engine factory in its constructor. In *start*, it creates the engine and
-wires up its output and close callbacks:
-
-[custom-transport]: ../examples/transport/custom_transport/index.md
-
-```cpp
-connection_.reset(new ENty(create_engine_()));
-connection_->set_on_send(
-    [this](std::string_view head, std::string_view body,
-           std::unique_ptr<common::reader> source) {
-      output_->append(head);
-      output_->append(body);
-      if (source) source->read_all(*output_);
-    });
-connection_->set_on_close([this]() { close_requested_ = true; });
-on_connection_();
-```
-
-The output callback appends the response head and body to the supplied
-string, then drains any body reader. *start* feeds one fixed
-**GET /hello** request; *stop* destroys the engine and announces the
-disconnection. The caller owns the output string and keeps it alive until
-the transport stops.
+# Run an engine without a socket
 
 <a name="run-http-in-memory"></a>
 
-## Run HTTP in memory
+Let's give an engine a different way to receive and send bytes. You'll run the included HTTP engine in memory: feed it a request, capture its reply, and never open a listener. HTTP gives us a convenient engine to reuse; a transport can work with other engines too.
 
+<!-- tutorial-run -->
 
-The HTTP server accepts the transport as its final template argument. The
-example creates the output string first, then passes its address as the
-transport policy:
+## Find the reply
 
-```cpp
-std::string output;
-martianlabs::doba::http_server<http::request, http::response, routes_type,
-                               engine_type, custom_transport>
-    server(&output);
-```
+The program prints an HTTP response starting with **HTTP/1.1 200** and ending with **hello from memory**. No curl needed: the example supplies its own **GET /hello** request.
 
-Run the already-built example. On Linux:
+## Follow the bytes
 
-```sh
-./out/build/guide/examples/transport/custom_transport/custom_transport
-```
+Open **examples/transport/custom_transport/main.cpp** and follow **start()**. It creates an engine from the factory, registers output and close callbacks, then delivers the request.
 
-With Visual Studio on Windows:
+The send callback appends response headers and body bytes to a string. If the engine supplies a reader, the callback drains it too. The caller owns that string and keeps it alive until the transport stops.
 
-```powershell
-$build = '.\out\build\guide\examples\transport\custom_transport'
-& "$build\Release\custom_transport.exe"
-```
+The close callback sets **close_requested_**. The example checks that flag after delivering input; **stop()** releases the engine and announces the disconnection.
 
-It prints an HTTP response that starts with **HTTP/1.1 200** and ends with
-**hello from memory**. There is no listener or network client to start.
+## Make it yours
 
+Change **"hello from memory"** in the handler to a message of your own. Rebuild and run again: you should see your text at the end of the captured response.
 
-## Complete runnable source
+Next, change the request path in the transport from **/hello** to **/missing**. Run it again. The same engine should now produce a **404** reply without any change to the transport's output code.
 
-This is included directly from the checked-in example during generation.
+## Keep the source nearby
+
+<details>
+<summary>Open the complete transport and server</summary>
 
 <!-- include-source: examples/transport/custom_transport/main.cpp -->
 
-## Build the examples
+</details>
 
+## Give waiting handlers another turn
 
-From the repository root, build both demos. They use synchronous TCP or memory:
+This transport is deliberately small: it handles synchronous work and closes when an engine asks for more processing. That makes its limits easy to see. In the next tutorial, you'll supply immediate, deadline and output-drain turns so an engine can finish deferred work.
 
-```sh
-cmake -S . -B out/build/guide
-cmake --build out/build/guide --config Release --target custom_protocol
-cmake --build out/build/guide --config Release --target custom_transport
-```
-
-The *--config Release* option selects the configuration
-for generators such as Visual Studio.
-
-
-## Supply the processing model
-
-The synchronous example closes on nonempty processing requests. It is not a
-production network backend. For an in-memory adapter supplying cooperative
-turns, inspect [processing turns](../examples/http/v11/processing_turns/index.md).
-
-Define input and output ownership, reader lifetime, concurrency, scheduling,
-closure, error handling and limits for your transport. Do not assume the TCP
-runtime contract applies to a transport you wrote. Use the
-[verification guide](verification.md) and [transport contract](../reference/transport/contracts.md).
+For a real integration, use the [verification checklist](verification.md) and [transport contract](../reference/transport/contracts.md) to decide who owns input, output and readers, when callbacks may run, and how shutdown works.

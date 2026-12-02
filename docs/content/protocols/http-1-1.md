@@ -2,7 +2,7 @@
 
 # HTTP/1.1
 
-Your server can already say hello. Now let's give it something more to do.
+Ready to explore the included HTTP engine? This guide explains its building blocks. For a hands-on start, follow [the HTTP learning path](../learn/getting-started.md).
 Register a route, read the request, and fill the response; doba handles the
 HTTP/1.1 parsing and wire format around your handler.
 

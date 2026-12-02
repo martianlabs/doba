@@ -30,7 +30,7 @@ at compile time.
 ## The default pair
 
 
-You already used this pairing in the
+For a concrete pairing, look at the
 [hello_world example](../examples/http/v11/hello_world/index.md). Its
 [source](../../../examples/http/v11/hello_world/main.cpp) uses this line:
 

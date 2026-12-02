@@ -89,6 +89,24 @@ DOBA_TEST("check handles string view boundaries") {
   padded += "suffix";
   DOBA_EXPECT(sec_websocket_accept::check(
       std::string_view(padded.data(), seed.size())));
+  for (const std::size_t length : {4u, 8u}) {
+    for (std::size_t position = 0; position < length; ++position) {
+      for (unsigned int byte = 0; byte <= 255; ++byte) {
+        std::string value(length, 'A');
+        value[position] = static_cast<char>(byte);
+        const bool alphabet = (byte >= 'A' && byte <= 'Z') ||
+                              (byte >= 'a' && byte <= 'z') ||
+                              (byte >= '0' && byte <= '9') ||
+                              byte == '+' || byte == '/';
+        const bool expected = alphabet ||
+                              (position == length - 1 && byte == '=');
+        martianlabs::doba::tests::unit::test_helper::set_context(
+            "length " + std::to_string(length) + ", position " +
+            std::to_string(position) + ", byte " + std::to_string(byte));
+        DOBA_EXPECT_EQUAL(sec_websocket_accept::check(value), expected);
+      }
+    }
+  }
 }
 
 // +===========================================================================+

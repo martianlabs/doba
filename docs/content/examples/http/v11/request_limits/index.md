@@ -1,9 +1,14 @@
 <a name="request-limits"></a>
 
-# Request limits
+# Put a limit on incoming bodies
 
+Let's accept a five-byte body and reject a six-byte one. You'll configure the HTTP engine's request limit and see the difference before a handler runs.
 
-This example passes HTTP/1.1 `policies` as the second argument to `server`.
+<!-- tutorial-run -->
+
+## Walk through the example
+
+The example passes HTTP/1.1 `policies` as the second argument to `server`.
 It accepts request bodies of at most five bytes. Larger bodies are rejected
 before the `POST /upload` handler runs.
 
@@ -27,6 +32,7 @@ for accounting and the boundaries these settings cover.
 
 <a name="try-it"></a>
 
+
 ## Try it
 
 
@@ -45,3 +51,7 @@ For TLS use `https_server<>` and account for its finite source budget.
 
 Neither TCP backend provides inactivity expiry or a pressure/resume handshake.
 Use max_buffered_send_bytes and max_connections as hard transport limits.
+
+## Make it yours
+
+Change the five-byte body limit to six in the source, rebuild and restart. The six-byte request below should now succeed. Keep the other budgets positive.

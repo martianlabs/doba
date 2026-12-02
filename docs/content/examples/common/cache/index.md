@@ -1,14 +1,21 @@
 <a name="cache-storage"></a>
 
-# Cache storage
+# Keep a value alive after invalidation
 
+Let's cache the string **Mars**, look it up twice and remove it from the cache. You'll see that a consumer can still read a value it already holds.
 
-Build and run **common_cache** using the [examples instructions](../../index.md).
+<!-- tutorial-run -->
 
-```console
-cmake --build out/build/msvc-debug --target common_cache
-out/build/msvc-debug/examples/common/cache/common_cache.exe
+## Check the result
+
+```text
+Mars: 1 load
+After invalidation, consumer still reads: Mars
+After reloading: 2 loads, value Mars
 ```
+
+## Walk through the example
+
 
 The [source](../../../../../examples/common/cache/main.cpp) demonstrates the storage used by doba's static-file server
 with a small string payload. Two lookups invoke one loader. Invalidation removes
@@ -28,3 +35,7 @@ bound. Stop/join callers before destroying the cache. Values may outlive it.
 
 See [cache](../../../reference/common/cache.md),
 [cache_policies](../../../reference/common/cache_policies.md).
+
+## Make it yours
+
+Change **Mars** to another name in the loader, rebuild and run. Check the load count: the first two lookups share one load; reloading after invalidation brings it to two.

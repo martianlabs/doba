@@ -33,6 +33,7 @@
 #include <utility>
 
 #include "http_server.h"
+#include "../../../../helpers/concurrency.h"
 #include "test_helper.h"
 
 namespace {
@@ -68,11 +69,15 @@ struct memory_transport {
   // +=========================================================================+
   // | [>] set_on_connection                                        ( public ) |
   // +-------------------------------------------------------------------------+
-  void set_on_connection(std::function<void()>) {}
+  void set_on_connection(std::function<void()> callback) {
+    connection_callback_installed = static_cast<bool>(callback);
+  }
   // +=========================================================================+
   // | [>] set_on_disconnection                                     ( public ) |
   // +-------------------------------------------------------------------------+
-  void set_on_disconnection(std::function<void()>) {}
+  void set_on_disconnection(std::function<void()> callback) {
+    disconnection_callback_installed = static_cast<bool>(callback);
+  }
   // +=========================================================================+
   // | [>] start                                                    ( public ) |
   // +-------------------------------------------------------------------------+
@@ -84,7 +89,11 @@ struct memory_transport {
                                    std::unique_ptr<reader> source) {
       bytes.append(head);
       bytes.append(body);
-      if (source) source->read_all(bytes);
+      if (source) {
+        source->read_all(bytes);
+        if (!source->eof() || source->failed())
+          throw std::runtime_error("Memory transport source did not complete");
+      }
     });
     connection->set_on_close([this]() { closed = true; });
     closed = false;
@@ -97,6 +106,7 @@ struct memory_transport {
   // | [>] receive                                                  ( public ) |
   // +-------------------------------------------------------------------------+
   std::string receive(std::string_view wire) {
+    if (!connection) throw std::logic_error("No test connection");
     bytes.clear();
     connection->on_bytes_received(wire);
     return bytes;
@@ -109,6 +119,8 @@ struct memory_transport {
   std::unique_ptr<ENty> connection;
   std::string bytes;
   bool closed{false};
+  bool connection_callback_installed{false};
+  bool disconnection_callback_installed{false};
   static inline std::function<void()> on_start;
   static inline memory_transport* instance = nullptr;
 };
@@ -124,12 +136,15 @@ struct memory_transport {
 // | [>] send_request                                             ( function ) |
 // +---------------------------------------------------------------------------+
 // /////////////////////////////////////////////////////////////////////////////
+using test_transport = memory_transport<
+    http::engine<http::request, http::response>,
+    http::detail::engine_factory<http::engine<http::request, http::response>,
+                                 router<http::request, http::response>>>;
+
 std::string send_request(std::string_view method = "GET",
                          std::string_view path = "/") {
-  return memory_transport<http::engine<http::request, http::response>,
-                          http::detail::engine_factory<
-                              http::engine<http::request, http::response>,
-                              router<http::request, http::response>>>::instance
+  if (!test_transport::instance) throw std::logic_error("No test transport");
+  return test_transport::instance
       ->receive(std::string(method) + " " + std::string(path) +
                 " HTTP/1.1\r\nHost: " +
                 std::string(method == "CONNECT" ? path : "example.com") +
@@ -199,20 +214,14 @@ DOBA_TEST("HTTP server builds transport after route registration") {
               http::engine<http::request, http::response>, memory_transport>
       value;
   DOBA_EXPECT_EQUAL(
-      (memory_transport<http::engine<http::request, http::response>,
-                        http::detail::engine_factory<
-                            http::engine<http::request, http::response>,
-                            router<http::request, http::response>>>::instance),
+      (test_transport::instance),
       nullptr);
   value.add_route("GET", "/", [](const http::request&, http::response& res) {
     res.ok_200();
   });
   value.start();
   DOBA_EXPECT(
-      (memory_transport<http::engine<http::request, http::response>,
-                        http::detail::engine_factory<
-                            http::engine<http::request, http::response>,
-                            router<http::request, http::response>>>::instance !=
+      (test_transport::instance !=
        nullptr));
   DOBA_EXPECT(send_request().starts_with("HTTP/1.1 200 "));
 }
@@ -234,6 +243,9 @@ DOBA_TEST("lifecycle routing and callbacks cover server behavior") {
                        }),
       &value);
   value.start();
+  DOBA_EXPECT(test_transport::instance != nullptr);
+  DOBA_EXPECT(test_transport::instance->connection_callback_installed);
+  DOBA_EXPECT(test_transport::instance->disconnection_callback_installed);
   DOBA_EXPECT(send_request().ends_with("\r\n\r\nbody"));
   DOBA_EXPECT(send_request("GET", "/absent").starts_with("HTTP/1.1 404 "));
   const auto wrong_method = send_request("POST");
@@ -244,6 +256,9 @@ DOBA_TEST("lifecycle routing and callbacks cover server behavior") {
       send_request("CONNECT", "example.com:443").starts_with("HTTP/1.1 501 "));
   value.stop();
   value.start();
+  DOBA_EXPECT(test_transport::instance != nullptr);
+  DOBA_EXPECT(test_transport::instance->connection_callback_installed);
+  DOBA_EXPECT(test_transport::instance->disconnection_callback_installed);
   DOBA_EXPECT(send_request().ends_with("\r\n\r\nbody"));
 }
 
@@ -256,22 +271,28 @@ DOBA_TEST("server suppresses error bodies only for known HEAD requests") {
               http::engine<http::request, http::response>, memory_transport>
       value;
   value.start();
+  DOBA_EXPECT(test_transport::instance != nullptr);
   const auto bytes =
-      memory_transport<http::engine<http::request, http::response>,
-                       http::detail::engine_factory<
-                           http::engine<http::request, http::response>,
-                           router<http::request, http::response>>>::instance
+      test_transport::instance
           ->receive(
               "HEAD / HTTP/1.1\r\nHost: example.com\r\n"
               "Content-Length: invalid\r\n\r\n");
   DOBA_EXPECT(bytes.starts_with("HTTP/1.1 400 "));
   DOBA_EXPECT(bytes.ends_with("\r\n\r\n"));
   DOBA_EXPECT(
-      (memory_transport<http::engine<http::request, http::response>,
-                        http::detail::engine_factory<
-                            http::engine<http::request, http::response>,
-                            router<http::request, http::response>>>::instance
+      (test_transport::instance
            ->closed));
+  // A fresh GET connection must still emit its error representation.
+  test_transport::instance->stop();
+  test_transport::instance->start();
+  const auto get = test_transport::instance->receive(
+      "GET / HTTP/1.1\r\nHost: example.com\r\n"
+      "Content-Length: invalid\r\n\r\n");
+  DOBA_EXPECT(get.starts_with("HTTP/1.1 400 "));
+  const auto boundary = get.find("\r\n\r\n");
+  DOBA_EXPECT(boundary != std::string::npos);
+  DOBA_EXPECT(get.size() > boundary + 4);
+
 }
 
 // +===========================================================================+
@@ -292,10 +313,8 @@ DOBA_TEST("failed starts release the date server") {
   value.add_route("GET", "/", [](const http::request&, http::response& res) {
     res.ok_200();
   });
-  memory_transport<http::engine<http::request, http::response>,
-                   http::detail::engine_factory<
-                       http::engine<http::request, http::response>,
-                       router<http::request, http::response>>>::instance->fail =
+  DOBA_EXPECT(test_transport::instance != nullptr);
+  test_transport::instance->fail =
       false;
   value.start();
   const auto bytes = send_request();
@@ -321,21 +340,12 @@ DOBA_TEST("server accepts new connections after handler failure") {
   value.start();
   DOBA_EXPECT(send_request("GET", "/fail").starts_with("HTTP/1.1 500 "));
   DOBA_EXPECT(
-      (memory_transport<http::engine<http::request, http::response>,
-                        http::detail::engine_factory<
-                            http::engine<http::request, http::response>,
-                            router<http::request, http::response>>>::instance
+      (test_transport::instance
            ->closed));
   DOBA_EXPECT(send_request().empty());
-  memory_transport<http::engine<http::request, http::response>,
-                   http::detail::engine_factory<
-                       http::engine<http::request, http::response>,
-                       router<http::request, http::response>>>::instance
+  test_transport::instance
       ->stop();
-  memory_transport<http::engine<http::request, http::response>,
-                   http::detail::engine_factory<
-                       http::engine<http::request, http::response>,
-                       router<http::request, http::response>>>::instance
+  test_transport::instance
       ->start();
   DOBA_EXPECT(send_request().starts_with("HTTP/1.1 200 "));
 }
@@ -378,16 +388,22 @@ DOBA_TEST("server rejects route registration during startup") {
   std::promise<void> resume;
   auto entered_signal = entered.get_future();
   auto resume_signal = resume.get_future().share();
-  memory_transport<http::engine<http::request, http::response>,
-                   http::detail::engine_factory<
-                       http::engine<http::request, http::response>,
-                       router<http::request, http::response>>>::on_start =
+  test_transport::on_start =
       [&]() {
         entered.set_value();
-        resume_signal.wait();
+        if (resume_signal.wait_for(std::chrono::seconds(5)) !=
+            std::future_status::ready)
+          throw std::runtime_error("Startup fixture was not released");
       };
   auto starter = std::async(std::launch::async, [&]() { value.start(); });
-  entered_signal.wait();
+  martianlabs::doba::tests::scope_exit cleanup([&] {
+    if (resume_signal.wait_for(std::chrono::seconds(0)) !=
+        std::future_status::ready) resume.set_value();
+    if (starter.valid()) starter.wait();
+    test_transport::on_start = {};
+  });
+  DOBA_EXPECT(entered_signal.wait_for(std::chrono::seconds(3)) ==
+              std::future_status::ready);
   auto registration = std::async(std::launch::async, [&]() {
     try {
       value.add_route(
@@ -405,10 +421,7 @@ DOBA_TEST("server rejects route registration during startup") {
   resume.set_value();
   starter.get();
   const bool rejected = registration.get();
-  memory_transport<http::engine<http::request, http::response>,
-                   http::detail::engine_factory<
-                       http::engine<http::request, http::response>,
-                       router<http::request, http::response>>>::on_start = {};
+  test_transport::on_start = {};
   value.stop();
   DOBA_EXPECT(rejected_during_start);
   DOBA_EXPECT(rejected);

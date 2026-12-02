@@ -3,9 +3,9 @@
 # Transports and TLS
 
 
-Your HTTP handlers deal with requests and responses. The transport deals with
-the socket underneath them. Use *http_server* for TCP and *https_server* for
-optional TLS on Linux or Windows.
+A transport gets bytes to and from your engine. The included TCP and TLS implementations can carry HTTP or a protocol of your own.
+
+Want to try them first? Build [an HTTP server over TCP](../learn/getting-started.md), [add HTTPS](../examples/http/v11/https_hello_world/index.md), or [run your own protocol](../extend/protocols.md). This guide explains the configuration and runtime details once you need them.
 
 
 Both backends deliver RX bytes to one engine per connection and copy its

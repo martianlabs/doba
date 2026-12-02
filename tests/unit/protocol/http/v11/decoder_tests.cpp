@@ -2054,7 +2054,11 @@ DOBA_TEST("decoder accepts valid Sec-WebSocket-Extensions") {
 // | [>] invalid Sec-WebSocket-Extensions dispatch               ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("decoder rejects invalid Sec-WebSocket-Extensions") {
-  check_header("Sec-WebSocket-Extensions", "extension;name=", false);
+  for (const auto value : {"extension;name=", "x;p=\"\"", "x;p=\"a,b\"",
+                           "x;p=\"a;b\"", "x;p=\"a b\"", "x;p=\"a\\\"b\"",
+                           "x;p=\"a\\\\b\"", "x;", "x;;flag"}) {
+    check_header("Sec-WebSocket-Extensions", value, false);
+  }
 }
 
 // +===========================================================================+
@@ -2096,7 +2100,9 @@ DOBA_TEST("decoder accepts valid Sec-WebSocket-Version") {
 // | [>] invalid Sec-WebSocket-Version dispatch                  ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("decoder rejects invalid Sec-WebSocket-Version") {
-  check_header("Sec-WebSocket-Version", "256", false);
+  for (const auto value : {"256", "", ",", ", ,"}) {
+    check_header("Sec-WebSocket-Version", value, false);
+  }
 }
 
 // +===========================================================================+

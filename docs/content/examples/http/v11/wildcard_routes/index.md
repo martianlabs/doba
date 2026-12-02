@@ -1,13 +1,19 @@
 <a name="wildcard-routes"></a>
 
-# Wildcard routes
+# Catch a family of URLs
 
+Let's handle every path below **/assets/** with one route. You'll send requests at different depths and inspect the path in the reply.
 
-This example registers a route whose final segment is a wildcard. The handler
+<!-- tutorial-run -->
+
+## Walk through the example
+
+The example registers a route whose final segment is a wildcard. The handler
 receives every request below `/assets/` and can inspect the complete path
 through the request object.
 
 <a name="route"></a>
+
 
 ## Route
 
@@ -25,3 +31,7 @@ through the request object.
 curl -i http://localhost:8080/assets/logo.svg
 curl -i http://localhost:8080/assets/images/logo.svg
 ```
+
+## Make it yours
+
+Request **/assets/** and **/assets** separately. The first should match; the second has no trailing slash and should not. This handler reports paths; it does not serve files.

@@ -23,6 +23,8 @@
 // permissions and limitations under the License.
 
 #include <atomic>
+#include <chrono>
+#include <span>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -30,6 +32,7 @@
 #include <string>
 #include <string_view>
 
+#include "common/reader.h"
 #include "file_directory.h"
 #include "http_server.h"
 #include "http_test_helper.h"
@@ -109,7 +112,10 @@ DOBA_TEST("HTTP/1.1 transmits and terminates every outgoing chunk") {
   DOBA_EXPECT(client.send_all("GET /next HTTP/1.1\r\nHost: a\r\n\r\n"));
   const auto next = receive_http_response(client);
   DOBA_EXPECT(next.has_value());
-  if (next.has_value()) DOBA_EXPECT_EQUAL(next->body, "next");
+  if (next.has_value()) {
+    DOBA_EXPECT_EQUAL(next->status, "HTTP/1.1 200 OK");
+    DOBA_EXPECT_EQUAL(next->body, "next");
+  }
   DOBA_EXPECT(!client.has_data(std::chrono::milliseconds(100)));
   http_server.stop();
 }
@@ -237,7 +243,10 @@ DOBA_TEST("HTTP/1.1 suppresses 205 and 304 bodies before successors") {
   DOBA_EXPECT(client.send_all("GET /next HTTP/1.1\r\nHost: a\r\n\r\n"));
   const auto next = receive_http_response(client);
   DOBA_EXPECT(next.has_value());
-  if (next.has_value()) DOBA_EXPECT_EQUAL(next->body, "next");
+  if (next.has_value()) {
+    DOBA_EXPECT_EQUAL(next->status, "HTTP/1.1 200 OK");
+    DOBA_EXPECT_EQUAL(next->body, "next");
+  }
   DOBA_EXPECT(!client.has_data(std::chrono::milliseconds(100)));
   http_server.stop();
 }
@@ -296,12 +305,15 @@ DOBA_TEST("HTTP/1.1 converts response failures and recovers on new clients") {
     }
     DOBA_EXPECT(client.wait_for_close(std::chrono::seconds(3)));
     client.close();
+    DOBA_EXPECT(client.connect(port));
+    DOBA_EXPECT(client.send_all("GET /ok HTTP/1.1\r\nHost: a\r\n\r\n"));
+    const auto recovery = receive_http_response(client);
+    DOBA_EXPECT(recovery.has_value());
+    DOBA_EXPECT_EQUAL(recovery->status, "HTTP/1.1 200 OK");
+    DOBA_EXPECT_EQUAL(recovery->body, "ok");
+    client.close();
   }
-  DOBA_EXPECT(client.connect(port));
-  DOBA_EXPECT(client.send_all("GET /ok HTTP/1.1\r\nHost: a\r\n\r\n"));
-  const auto recovery = receive_http_response(client);
-  DOBA_EXPECT(recovery.has_value());
-  if (recovery.has_value()) DOBA_EXPECT_EQUAL(recovery->body, "ok");
+
   http_server.stop();
 }
 
@@ -375,6 +387,7 @@ DOBA_TEST("HTTP closes incomplete file responses before subsequent bytes") {
   tcpip_client client;
   const auto port = client.find_available_port();
   DOBA_EXPECT(port != 0);
+  std::atomic<int> file_calls{0};
   http_server<> value({.ip = "127.0.0.1", .port = std::to_string(port)});
   value.add_route("GET", "/file", [&](const request&, response& res) {
     filesystem file;
@@ -382,10 +395,11 @@ DOBA_TEST("HTTP closes incomplete file responses before subsequent bytes") {
     if (!file.open(directory.path(), "file", error)) {
       throw std::runtime_error("Unable to open file");
     }
-    res.ok_200();
+    res.ok_200().set_header("Date", "Sun, 06 Nov 1994 08:49:37 GMT");
     const auto length = file.size();
     res.set_body(martianlabs::doba::common::reader(std::move(file)), length);
-    fs::resize_file(directory.path() / "file", 1);
+    if (file_calls.fetch_add(1) != 0)
+      fs::resize_file(directory.path() / "file", 1);
     return;
   });
   value.add_route("GET", "/next", [](const request&, response& res) {
@@ -395,18 +409,34 @@ DOBA_TEST("HTTP closes incomplete file responses before subsequent bytes") {
   });
   value.start();
   DOBA_EXPECT(client.connect(port));
+  DOBA_EXPECT(client.send_all("GET /file HTTP/1.1\r\nHost: a\r\n\r\n"));
+  const auto complete = receive_http_response(client);
+  DOBA_EXPECT(complete.has_value());
+  DOBA_EXPECT_EQUAL(complete->status, "HTTP/1.1 200 OK");
+  DOBA_EXPECT_EQUAL(complete->body, "abcdef");
+  DOBA_EXPECT_EQUAL(complete->header("Content-Length").value_or(""), "6");
+  DOBA_EXPECT_EQUAL(file_calls.load(), 1);
   DOBA_EXPECT(
       client.send_all("GET /file HTTP/1.1\r\nHost: a\r\n\r\n"
                       "GET /next HTTP/1.1\r\nHost: a\r\n\r\n"));
   std::string wire;
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
   while (wire.size() < 8192) {
-    auto byte = client.receive(1);
+    const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+        deadline - std::chrono::steady_clock::now());
+    if (remaining.count() <= 0) break;
+    auto byte = client.receive(1, remaining);
     if (!byte) break;
     wire += *byte;
   }
 
   DOBA_EXPECT(client.error() == "eof" ||
               (client.error() == "socket" && client.connection_reset()));
+  const std::string allowed_prefix =
+      "HTTP/1.1 200 OK\r\nDate: Sun, 06 Nov 1994 08:49:37 GMT\r\n"
+      "Content-Length: 6\r\n\r\na";
+  DOBA_EXPECT(allowed_prefix.starts_with(wire));
+  DOBA_EXPECT_EQUAL(file_calls.load(), 2);
   DOBA_EXPECT(wire.find("must-not-be-transmitted") == wire.npos);
   DOBA_EXPECT(wire.find("abcdef") == wire.npos);
   value.stop();
@@ -416,7 +446,7 @@ DOBA_TEST("HTTP closes incomplete file responses before subsequent bytes") {
 // | [>] response close drains each body representation          ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("HTTP/1.1 response close drains each body representation") {
-  for (const std::string_view body : {"inline", "reader", "chunked"}) {
+  for (const std::string_view body : {"inline", "reader", "spilled", "chunked"}) {
     martianlabs::doba::tests::integration::test_helper::set_context(body);
     tcpip_client client;
     const auto port = client.find_available_port();
@@ -430,6 +460,10 @@ DOBA_TEST("HTTP/1.1 response close drains each body representation") {
         auto writer = body_writer::chunked();
         if (!writer.write(expected)) throw std::runtime_error("Body failed");
         res.set_body(std::move(writer));
+      } else if (body == "reader") {
+        res.set_body(martianlabs::doba::common::reader::borrowed(
+                         std::as_bytes(std::span(expected.data(), expected.size()))),
+                     expected.size());
       } else {
         res.set_body(expected);
       }
@@ -458,9 +492,13 @@ DOBA_TEST("HTTP/1.1 response close drains each body representation") {
     DOBA_EXPECT(client.send_all("GET /before HTTP/1.1\r\nHost: a\r\n\r\n"));
     const auto before = receive_http_response(client);
     DOBA_EXPECT(before.has_value());
-    if (before) DOBA_EXPECT_EQUAL(before->body, "before");
+    if (before) {
+      DOBA_EXPECT_EQUAL(before->status, "HTTP/1.1 200 OK");
+      DOBA_EXPECT_EQUAL(before->body, "before");
+    }
     DOBA_EXPECT(client.send_all(
-        "POST /last HTTP/1.1\r\nHost: a\r\nContent-Length: 0\r\n\r\n"));
+        "POST /last HTTP/1.1\r\nHost: a\r\nContent-Length: 0\r\n\r\n"
+        "GET /later HTTP/1.1\r\nHost: a\r\n\r\n"));
     const auto last = receive_http_response(client);
     DOBA_EXPECT(last.has_value());
     if (last) {
@@ -476,7 +514,9 @@ DOBA_TEST("HTTP/1.1 response close drains each body representation") {
                           std::to_string(expected.size()));
       }
     }
-    DOBA_EXPECT(client.wait_for_close(std::chrono::seconds(3)));
+    const auto trailing = client.receive_until_close(1024);
+    DOBA_EXPECT(trailing.has_value());
+    DOBA_EXPECT(trailing->empty());
     client.close();
     http_server.stop();
     DOBA_EXPECT_EQUAL(later.load(), 0);

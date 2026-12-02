@@ -169,7 +169,7 @@ constexpr header_case kCases[] = {
     {"Proxy-Connection", &check<h::x_proxy_connection>, "close"},
     {"Retry-After", &check<h::retry_after>, "120"},
     {"Sec-WebSocket-Accept", &check<h::sec_websocket_accept>, "AQ=="},
-    {"Sec-WebSocket-Extensions", &check<h::sec_websocket_extensions>, "x-test; a=\"b,c\""},
+    {"Sec-WebSocket-Extensions", &check<h::sec_websocket_extensions>, "x-test; a=\"abc\""},
     {"Sec-WebSocket-Key", &check<h::sec_websocket_key>, "AQ=="},
     {"Sec-WebSocket-Protocol", &check<h::sec_websocket_protocol>, "chat"},
     {"Sec-WebSocket-Version", &check<h::sec_websocket_version>, "13"},

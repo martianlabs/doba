@@ -1,7 +1,8 @@
 # Customize the HTTP implementation.
 
-These contracts belong to the included HTTP/1.1 engine. For non-HTTP protocols,
-use the independent [engine extension contract](../extend/protocols.md).
+Want to give HTTP your own request, response or router? Try the [custom request](../examples/http/v11/custom_http_request/index.md), [custom response](../examples/http/v11/custom_http_response/index.md) or [custom router](../examples/http/v11/custom_http_router/index.md) tutorial first. Come back here when you need the storage and execution rules behind them.
+
+These rules belong to the included HTTP engine. For a different wire format, [build your own protocol](../extend/protocols.md).
 
 ## Execution and processing
 

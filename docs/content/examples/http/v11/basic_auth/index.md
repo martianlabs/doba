@@ -1,7 +1,12 @@
 <a name="basic-authentication"></a>
 
-# Basic authentication
+# Protect a route with Basic authentication
 
+Let's keep a health endpoint public and require a username and password for another route. You'll try accepted, missing and rejected credentials.
+
+<!-- tutorial-run -->
+
+## Walk through the example
 
 Register a Basic provider with an application validator, then select
 it for **GET /private**. **GET /health** stays public. See the
@@ -13,19 +18,6 @@ The hard-coded credentials are for this demo. Use TLS to protect credentials
 in deployments using `https_server<>` with the optional TLS target, or an
 external TLS terminator. See the [HTTPS example](../https_hello_world/index.md).
 This TCP example binds to loopback for local testing.
-
-<a name="run-it"></a>
-
-## Run it
-
-
-From the repository root:
-
-```text
-cmake --preset msvc-debug
-cmake --build --preset build-debug --target basic_auth
-./out/build/msvc-debug/examples/http/v11/basic_auth/basic_auth.exe
-```
 
 The server listens on port 8080 until interrupted. Run one authentication
 example at a time.
@@ -46,3 +38,7 @@ The first request returns **200** with **ok**. Valid credentials return
 **200** with **Authenticated with Basic**. Missing or rejected credentials
 return **401** with a **WWW-Authenticate** challenge for Basic; the
 protected handler does not run.
+
+## Make it yours
+
+Change the password in the request, leaving the server unchanged. The protected route should return **401** while **/health** remains public.

@@ -1,49 +1,19 @@
-# Extension is the model.
+# Make the server your own
 
-Protocols and transports are independent extension points in doba. Use the
-included implementations, replace either side, or supply both through the
-generic [server](../reference/server.md). HTTP/1.1 is one implementation of this model.
+Have a protocol in mind? A different way to deliver bytes? doba lets you bring either piece, or both. The included HTTP engine and TCP/TLS transports use the same extension model.
 
-## Bring a protocol
+## Start with a protocol
 
-The [protocol walkthrough](protocols.md) builds a line-based echo engine over TCP.
-It covers retained input, callbacks, processing results, factory construction
-and a runnable server with no HTTP routing.
+[Build a line-based echo server](protocols.md). You'll receive bytes, keep an unfinished line, and send a reply over TCP. Then [give it TLS](../examples/protocol/tls_echo/index.md). No HTTP knowledge needed.
 
-## Bring a transport
+## Start with a transport
 
-The [transport walkthrough](transports.md) keeps the included HTTP/1.1 engine
-and replaces socket delivery with an in-memory transport. It covers engine
-creation, callbacks, output capture and the limits of a synchronous demo.
+[Run an engine entirely in memory](transports.md). You'll feed it a request and capture its reply without opening a socket. Then [supply processing turns](../examples/http/v11/processing_turns/index.md) for handlers that need to wait.
 
-## Verify the runtime boundary
+Both paths use Git, CMake 3.20+ and a C++20 compiler. The transport path also assumes you're comfortable with templates and callbacks. Each tutorial includes the build and run steps.
 
-Concepts establish the required C++ shape. The [verification guide](verification.md)
-covers the ownership, concurrency, lifecycle and resource guarantees that must
-also hold at runtime.
+## When your experiment becomes an integration
 
-## Keep the boundary safe
+Use the [verification checklist](verification.md) to check ownership, concurrency, closure and limits. C++ concepts check the required methods; your implementation still has to keep its runtime promises.
 
-
-The examples are small on purpose. When you move beyond them, keep three
-runtime rules from the [contracts](../learn/core-model.md#protocol-contract) in
-view:
-
-- **Input.** Deliver fresh immutable RX bytes for one connection at a time.
-  The engine retains incomplete messages; the transport reuses its RX buffer.
-- **Output.** Copy accepted head/body bytes before send returns and take ownership
-  of the optional reader. Its backing storage must remain valid until release.
-  One reader is terminal; later nonempty output or another reader is rejected.
-  Empty sends without a reader are no-ops and consume no TX budget.
-- **Threads and close.** The engine invokes send/close only inside its current
-  input or processing turn, on that calling thread. Registered callbacks must not escape for
-  delayed or cross-thread invocation. Close ends new input and drains accepted
-  output; errors and output-limit violations may abort it. Administration belongs
-  to a sequential external owner outside worker callbacks.
-
-The [TCP runtime contract](../reference/transport/tcp.md#runtime-contract)
-specifies buffers, reader lifetime, platform limits and stop behavior. A C++
-concept checks signatures; implementing it alone does not prove these guarantees.
-
-For implementation-specific request and response storage, read
-[HTTP customization](../protocols/customization.md).
+Keep the [protocol contract](../reference/protocol/contracts.md) or [transport contract](../reference/transport/contracts.md) nearby when you need an exact signature. If you only want to change an HTTP request, response or router, follow [HTTP customization](../protocols/customization.md).

@@ -6,7 +6,7 @@
 
 **Header:** [include/protocol/http/common/headers/sec_websocket_version.h](../../../../../../../include/protocol/http/common/headers/sec_websocket_version.h)
 
-Checks comma-separated decimal octets from 0 to 255, rejecting leading zeroes on multi-digit numbers. Empty lists are accepted. It does not require version 13 or establish WebSocket support.
+Checks comma-separated decimal octets from 0 to 255, rejecting leading zeroes on multi-digit numbers. At least one version is required, even when empty comma slots are skipped. It does not require version 13 or establish WebSocket support.
 
 <a id="api"></a>
 <a id="type-sec-websocket-version"></a>

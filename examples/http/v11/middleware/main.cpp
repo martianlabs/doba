@@ -34,6 +34,7 @@ using namespace protocol::http;
 using protocol::http::v11::request;
 using protocol::http::v11::response;
 
+// docs:begin header-middleware
 struct response_header {
   std::string value;
   template <typename Next>
@@ -42,7 +43,7 @@ struct response_header {
     res.set_header("X-Middleware", value);
   }
 };
-
+// docs:end header-middleware
 struct response_header_async {
   std::string value;
   template <typename Next>

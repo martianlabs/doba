@@ -1,12 +1,18 @@
 <a name="request-headers"></a>
 
-# Request headers
+# Read a request header
 
+Let's send a couple of headers and read them back. You'll look up **User-Agent** by name and walk through all the received fields.
 
-This example demonstrates case-insensitive header-name lookup and indexed
+<!-- tutorial-run -->
+
+## Walk through the example
+
+The example covers case-insensitive header-name lookup and indexed
 iteration over all received header fields.
 
 <a name="route"></a>
+
 
 ## Route
 
@@ -19,8 +25,9 @@ iteration over all received header fields.
 
 
 ```text
-curl -i \
-  -H "User-Agent: doba-example" \
-  -H "X-Example: value" \
-  http://localhost:8080/headers
+curl -i  -H "User-Agent: doba-example"  -H "X-Example: value"  http://localhost:8080/headers
 ```
+
+## Make it yours
+
+Change **User-Agent** to **user-agent** in the curl command. The lookup should still find it: header names are case-insensitive.

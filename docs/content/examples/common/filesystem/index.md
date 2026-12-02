@@ -1,13 +1,19 @@
 <a name="filesystem"></a>
 
-# Filesystem
+# Read a file from a chosen root
 
+Let's open a file inside a directory you've chosen and print its contents. You'll read this tutorial's Markdown, then ask for the file's metadata.
 
-This example opens a regular file below a configured directory and moves its
+<!-- tutorial-run -->
+
+## Walk through the example
+
+The example opens a regular file below a configured directory and moves its
 native handle into a `reader`. It prints the contents in 4096-byte blocks without
 preloading the file or copying it to temporary storage.
 
 <a name="run"></a>
+
 
 ## Run
 
@@ -46,3 +52,7 @@ current identity, size, modification/change times, native attributes and link
 count without reading contents. It applies the same path and regular-file rules.
 On Linux with openat2 support it uses an attribute-only O_PATH descriptor; Windows
 and compatibility fallbacks use the existing confined open/metadata procedure.
+
+## Make it yours
+
+In the launch command, replace **index.md** with a filename that does not exist. The program should fail rather than print content. To inspect the real file without reading its contents, restore **index.md** and append **--metadata**.

@@ -1,7 +1,6 @@
 # Verify the boundary.
 
-C++20 concepts check signatures. They cannot establish runtime guarantees.
-Exercise the integration with the implementation you intend to ship.
+Got your protocol or transport working? Nice. Before giving it real traffic, let's check what happens when messages arrive in pieces, output gets delayed or a connection closes halfway through. C++ concepts check the methods; these checks cover how your implementation behaves.
 
 ## Input lifetime and fragmentation
 

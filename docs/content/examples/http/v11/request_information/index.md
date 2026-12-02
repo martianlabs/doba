@@ -1,12 +1,18 @@
 <a name="request-information"></a>
 
-# Request information
+# See how a request was parsed
 
+Let's ask the server what it received. You'll inspect the method, path and host, then send a different request-target form to the same route.
 
-This example reads the request method, absolute path, request-target form,
+<!-- tutorial-run -->
+
+## Walk through the example
+
+The example reads the request method, absolute path, request-target form,
 host, port, host type, and connection-close preference from `request`.
 
 <a name="route"></a>
+
 
 ## Route
 
@@ -23,9 +29,12 @@ inside the route handler.
 
 ```text
 curl -i -H "Connection: close" http://localhost:8080/request
-curl -i --request-target "http://localhost:8080/request" \
-  http://localhost:8080/request
+curl -i --request-target "http://localhost:8080/request"  http://localhost:8080/request
 ```
 
 The first request uses origin-form. The second uses absolute-form and is
 routed to the same absolute path.
+
+## Make it yours
+
+Repeat the first request without **Connection: close**. Compare the close preference in the replies while the route stays the same.

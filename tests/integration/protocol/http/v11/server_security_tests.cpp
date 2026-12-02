@@ -64,6 +64,10 @@ DOBA_TEST("HTTP/1.1 rejects hostile requests without dispatching successors") {
     res.set_body("sentinel");
     return;
   });
+  http_server.add_route("POST", "/sentinel", [&](const request&, response& res) {
+    dispatched.fetch_add(1);
+    res.ok_200().set_body("sentinel");
+  });
   http_server.start();
   struct test_case {
     std::string name;
@@ -187,15 +191,33 @@ DOBA_TEST("HTTP/1.1 rejects hostile requests without dispatching successors") {
   cases.push_back({"embedded null field", std::move(embedded_null),
                    "HTTP/1.1 400 Bad Request"});
   const std::string sentinel = "GET /sentinel HTTP/1.1\r\nHost: a\r\n\r\n";
+  DOBA_EXPECT(client.connect(port));
+  DOBA_EXPECT(client.send_all(sentinel));
+  const auto calibration = receive_http_response(client);
+  DOBA_EXPECT(calibration.has_value());
+  DOBA_EXPECT_EQUAL(calibration->status, "HTTP/1.1 200 OK");
+  DOBA_EXPECT_EQUAL(calibration->body, "sentinel");
+  DOBA_EXPECT_EQUAL(dispatched.load(), 1U);
+  client.close();
   for (const auto& test : cases) {
     martianlabs::doba::tests::integration::test_helper::set_context(test.name);
+    const auto before = dispatched.load();
     DOBA_EXPECT(client.connect(port));
     DOBA_EXPECT(client.send_all(test.request + sentinel));
     const auto result = receive_http_response(client);
     DOBA_EXPECT(result.has_value());
     if (result.has_value()) DOBA_EXPECT_EQUAL(result->status, test.status);
     DOBA_EXPECT(client.wait_for_close(std::chrono::seconds(3)));
-    DOBA_EXPECT_EQUAL(dispatched.load(), 0);
+    DOBA_EXPECT_EQUAL(dispatched.load(), before);
+    client.close();
+    // A terminal rejection must not poison subsequent valid connections.
+    DOBA_EXPECT(client.connect(port));
+    DOBA_EXPECT(client.send_all(sentinel));
+    const auto healthy = receive_http_response(client);
+    DOBA_EXPECT(healthy.has_value());
+    DOBA_EXPECT_EQUAL(healthy->status, "HTTP/1.1 200 OK");
+    DOBA_EXPECT_EQUAL(healthy->body, "sentinel");
+    DOBA_EXPECT_EQUAL(dispatched.load(), before + 1);
     client.close();
   }
   http_server.stop();
@@ -311,7 +333,9 @@ DOBA_TEST(
   tcpip_client healthy;
   const uint16_t port = healthy.find_available_port();
   DOBA_EXPECT(port != 0);
-  http_server<> http_server({.ip = "127.0.0.1", .port = std::to_string(port)});
+  http_server<> http_server({.worker_count = 1,
+                             .ip = "127.0.0.1",
+                             .port = std::to_string(port)});
   http_server.add_route("GET", "/ok", [](const request&, response& res) {
     res.ok_200();
     res.set_body("ok");
@@ -326,6 +350,8 @@ DOBA_TEST(
   DOBA_EXPECT(slow_body.connect(port));
   DOBA_EXPECT(slow_body.send_all(
       "POST /echo HTTP/1.1\r\nHost: a\r\nContent-Length: 4\r\n\r\nab"));
+  DOBA_EXPECT(!slow_head.has_data(std::chrono::milliseconds(20)));
+  DOBA_EXPECT(!slow_body.has_data(std::chrono::milliseconds(20)));
   DOBA_EXPECT(healthy.connect(port));
   DOBA_EXPECT(healthy.send_all("GET /ok HTTP/1.1\r\nHost: a\r\n\r\n"));
   const auto healthy_response = receive_http_response(healthy);
@@ -337,11 +363,15 @@ DOBA_TEST(
   DOBA_EXPECT(slow_head.send_all(" value\r\n\r\n"));
   const auto head_response = receive_http_response(slow_head);
   DOBA_EXPECT(head_response.has_value());
-  if (head_response.has_value()) DOBA_EXPECT_EQUAL(head_response->body, "ok");
+  if (head_response.has_value()) {
+    DOBA_EXPECT_EQUAL(head_response->status, "HTTP/1.1 200 OK");
+    DOBA_EXPECT_EQUAL(head_response->body, "ok");
+  }
   DOBA_EXPECT(slow_body.send_all("cd"));
   const auto body_response = receive_http_response(slow_body);
   DOBA_EXPECT(body_response.has_value());
   if (body_response.has_value()) {
+    DOBA_EXPECT_EQUAL(body_response->status, "HTTP/1.1 200 OK");
     DOBA_EXPECT_EQUAL(body_response->body, "abcd");
   }
   http_server.stop();

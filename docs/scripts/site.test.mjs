@@ -5,6 +5,8 @@ import path from 'node:path';
 import {build} from './build.mjs';
 import {check} from './check.mjs';
 import {root,normalizeBase,bounded,route} from './lib.mjs';
+import {site} from '../site.config.mjs';
+import {tutorialSetup} from './tutorials.mjs';
 
 test('Orbit builds a complete, reachable site and preserves source examples',async()=>{
   const destination=path.join(root,'out','docs-default-test');
@@ -17,6 +19,38 @@ test('Orbit builds a complete, reachable site and preserves source examples',asy
   const home=await fs.readFile(path.join(destination,'index.html'),'utf8');
   assert.match(home,/Your protocol/);assert.match(home,/Your transport/);
   assert.match(home,/Bring your own/);
+  for(const track of site.learningPaths){
+    const hub=await fs.readFile(path.join(root,'docs/content/learn/index.md'),'utf8');
+    let last=-1;
+    for(let index=0;index<track.steps.length;index++){
+      const [source,label]=track.steps[index];
+      const current=pages.find(page=>page.source===source);
+      const html=await fs.readFile(path.join(destination,route(source),'index.html'),'utf8');
+      assert.ok(html.includes(`Step ${index+1} of ${track.steps.length}`));
+      assert.match(html,/aria-current="step"/);
+      assert.match(html,/aria-label="Tutorial navigation"/);
+      const next=track.steps[index+1];
+      assert.ok(html.includes(`href="/${next?route(next[0]):'examples/'}"><small>${next?'Next step':'Path complete'}`),'Next must follow the learning path across sections');
+      assert.ok(html.includes('cmake --build out/build/tutorials'),'Every path step can be built');
+      assert.match(current.markdown,/## Make it yours|## Try a missing value|## Try the async version/);
+      // Hub labels may include a little more context; its links still follow
+      // exactly the same order as the generator's learning paths.
+      const linkPosition=hub.indexOf(source.replace(/^learn\//,''));
+      assert.ok(linkPosition>last,`The start page must follow ${track.id} step order: ${label}`);
+      last=linkPosition;
+    }
+  }
+  for(const page of pages.filter(page=>page.source.startsWith('examples/'))){
+    const setup=await tutorialSetup(page.source);
+    if(!setup)continue;
+    if(['examples/protocol/custom_protocol/index.md','examples/transport/custom_transport/index.md'].includes(page.source)){
+      assert.match(page.markdown,/Start the step-by-step tutorial/);continue;
+    }
+    assert.ok(page.markdown.includes(`--target ${setup.target}`),page.source+' needs its own build command');
+    assert.match(page.markdown,/### Linux/);assert.match(page.markdown,/### Windows with Visual Studio/);
+    assert.match(page.markdown,/complete source/);
+    assert.match(page.markdown,/## Make it yours|## Try a missing value|## Try the async version/);
+  }
   const protocol=await fs.readFile(path.join(destination,'extend/protocols/index.html'),'utf8');
   assert.match(protocol,/kMaximumLineSize/);assert.match(protocol,/on_processing_turn/);
   assert.ok(protocol.includes(`/blob/${revision.revision}/examples/protocol/custom_protocol/main.cpp`));

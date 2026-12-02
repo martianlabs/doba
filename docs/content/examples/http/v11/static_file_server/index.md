@@ -1,7 +1,23 @@
 <a name="static-file-server"></a>
 
-# Static file server
+# Serve a folder of files
 
+Let's mount a folder at **/assets/** and **/downloads/**. You'll fetch a file, inspect its headers and ask for just a range of its bytes.
+
+<!-- tutorial-run -->
+
+## Fetch your first file
+
+```sh
+curl -i http://localhost:8080/assets/hello.txt
+curl -I http://localhost:8080/assets/hello.txt
+curl -i -H "Range: bytes=0-4" http://localhost:8080/assets/hello.txt
+```
+
+The first request should return **200** and the file contents. HEAD returns its headers without a body. The range request returns **206** and the first five bytes.
+
+<details>
+<summary>Explore caching, validators and file policies</summary>
 
 The [source](../../../../../../examples/http/v11/static_file_server/main.cpp) mounts one directory twice: **/assets/** uses an opt-in
 small-file cache and **/downloads/** keeps direct file reads. The cache is doba's
@@ -82,3 +98,9 @@ navigation options are disabled by default and no directory listing is provided.
 The current [HttpArena adapter](../../../../../../benchmarks/http/v11/httparena/README.md)
 measures baseline and pipelined TCP traffic. It does not provide a static-tls
 profile. Published benchmark campaigns are separate measurement records.
+
+</details>
+
+## Make it yours
+
+Request **http://localhost:8080/downloads/hello.txt** too. Compare its body with the asset route. The example uses cached snapshots for assets and direct file reads for downloads.

@@ -68,6 +68,14 @@ DOBA_TEST("deserialization copies and moves preserve values") {
   DOBA_EXPECT_EQUAL(*target.request, 7);
   DOBA_EXPECT(target.response.has_value());
   DOBA_EXPECT_EQUAL(*target.response, 9);
+  deserialization_result<int, int> assigned;
+  assigned = std::move(target);
+  target = {};
+  DOBA_EXPECT_EQUAL(assigned.code, deserialization_status::kSucceeded);
+  DOBA_EXPECT(assigned.request.has_value());
+  DOBA_EXPECT_EQUAL(*assigned.request, 7);
+  DOBA_EXPECT(assigned.response.has_value());
+  DOBA_EXPECT_EQUAL(*assigned.response, 9);
 }
 
 // +===========================================================================+
@@ -78,10 +86,17 @@ DOBA_TEST("deserialization moves an optional response") {
       deserialization_status::kMoreBytesNeeded);
   DOBA_EXPECT(!value.response);
   value.response.emplace(std::make_unique<int>(100));
+  const int* address = value.response->get();
   auto moved = std::move(value);
   DOBA_EXPECT_EQUAL(moved.code, deserialization_status::kMoreBytesNeeded);
   DOBA_EXPECT(moved.response.has_value());
+  DOBA_EXPECT(*moved.response != nullptr);
+  DOBA_EXPECT_EQUAL(moved.response->get(), address);
   DOBA_EXPECT_EQUAL(**moved.response, 100);
   value = std::move(moved);
+  DOBA_EXPECT_EQUAL(value.code, deserialization_status::kMoreBytesNeeded);
+  DOBA_EXPECT(value.response.has_value());
+  DOBA_EXPECT(*value.response != nullptr);
+  DOBA_EXPECT_EQUAL(value.response->get(), address);
   DOBA_EXPECT_EQUAL(**value.response, 100);
 }

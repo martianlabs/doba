@@ -163,11 +163,24 @@ The workflow prepares the files. Deploying the website is a separate step.
 
 - Edit **content/**. Give each web page one main text heading.
 - Keep it short, friendly and useful. Explain what the reader needs to do.
+- Start a tutorial with what we'll build and what the reader needs. Give them
+  a first result to check, explain the code they just ran, and suggest a small
+  change to try. End with a useful next step.
 - Pull real examples in with `include-source` and check claims against the code
   and tests. Say which protocol, transport or measured version they apply to.
 - Use relative links and keep API anchors stable.
 - Set navigation in **site.config.mjs**. The look and browser behavior live
   in **theme/**.
+
+Put guided steps in **learningPaths** in **site.config.mjs**. Orbit uses that
+order for the sidebar, progress and previous/next links, even across sections.
+Keep the path links in **content/learn/index.md** in the same order.
+
+For a runnable example tutorial, add `<!-- tutorial-run -->` where its build
+and launch steps belong. **scripts/tutorials.mjs** reads the target from the
+example's CMake file and supplies Linux and Windows commands. Register any
+arguments or special setup there. Keep expected results and exercises in the
+page itself, and check them against the real program.
 
 Keep tool instructions beside their tools. Maintain tutorials and API docs here.
 

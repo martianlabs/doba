@@ -1,12 +1,18 @@
 <a name="response-statuses"></a>
 
-# Response statuses
+# Choose a status code
 
+Let's return a created resource, a redirect and an empty reply. You'll check which status and headers tell the client what happened.
 
-This example uses response status helpers. Headers appear only where the status
+<!-- tutorial-run -->
+
+## Walk through the example
+
+The example uses response status helpers. Headers appear only where the status
 semantics require them.
 
 <a name="routes"></a>
+
 
 ## Routes
 
@@ -25,3 +31,7 @@ curl -i -X POST http://localhost:8080/resources
 curl -i http://localhost:8080/redirect
 curl -i -X DELETE http://localhost:8080/resources/1
 ```
+
+## Make it yours
+
+Add **-L** to the redirect request to let curl follow it. Compare that with the original command, which lets you inspect the redirect itself.

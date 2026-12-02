@@ -1,28 +1,32 @@
+# Add TLS to your HTTP server
+
 <a name="https-hello-world"></a>
 
-# HTTPS hello world
+Let's make the connection HTTPS. You'll build the TLS example, create a local certificate and verify a reply with curl. The HTTP handler still does the familiar job of building a response.
 
+<!-- tutorial-run -->
 
-Build with `-DDOBA_ENABLE_TLS=ON` and OpenSSL 3.0 or newer, then run:
+## Ask for an encrypted hello
 
-```text
-https_hello_world server-chain.pem server-key.pem
-curl --cacert trusted-ca.pem https://localhost:8443/hello
-curl --cacert trusted-ca.pem https://localhost:8443/wait/7
+From a second terminal in your doba checkout, run:
+
+```sh
+curl --cacert out/tutorial-certs/localhost.pem https://localhost:8443/hello
+curl --cacert out/tutorial-certs/localhost.pem https://localhost:8443/wait/7
 ```
 
-The response is `hello over TLS`. The key must be unencrypted; credentials are
-loaded before listening. Use a certificate valid for the requested hostname.
-This example advertises only HTTP/1.1 through ALPN.
+The replies should be **hello over TLS** and **7**. Use **localhost**, matching the certificate you created above. **--cacert** tells curl to trust that certificate for this exercise.
 
-`/wait/:id` is a cooperative coroutine handler. It waits ten milliseconds and
-returns the route value; `/wait/7` returns `7`. Sync and async handlers use the
-same engine automatically. Pipelined responses remain in request order.
-TLS forwards processing turns to the existing TCP workers and reuses TCP
-unchanged. Sources are consumed completely during their send callback and
-must fit the finite plaintext budget for that input or processing call;
-see the [TLS contract](../../../../reference/transport/tls.md).
+## Follow the pieces
 
-An optional final argument selects the listening port instead of 8443. The
-[TLS example test](../../../../../../tests/integration/tls/examples_wire.cpp) runs the built
-executable with an isolated port and a verified client.
+Open the complete source linked above. The TLS policies point to the certificate and unencrypted private key. Credentials load before the server starts listening. The example advertises **HTTP/1.1** through ALPN.
+
+The **/wait/:id** handler waits ten milliseconds before replying. TLS forwards the engine's processing turns through the TCP workers, so both synchronous and cooperative handlers use the same HTTP engine.
+
+## Make it yours
+
+Try **/wait/42**. You should get **42**. Then change **hello over TLS** in the source, rebuild and restart, and check **/hello** again.
+
+You've finished the HTTP path. Pick your next task from [all tutorials](../../../index.md), or read [limits and operation](../../../../learn/limits-and-operation.md) before deploying. For certificate configuration and plaintext budgets, use the [TLS contract](../../../../reference/transport/tls.md).
+
+The executable accepts an optional final port argument instead of **8443**. The [TLS integration test](../../../../../../tests/integration/tls/examples_wire.cpp) also runs it with a verified client.

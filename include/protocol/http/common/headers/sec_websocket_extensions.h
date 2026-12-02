@@ -54,7 +54,7 @@ namespace martianlabs::doba::protocol::http::headers {
 // | Extension parameters use HTTP token syntax. A parameter MAY have no value,|
 // | or it MAY have a value expressed either as a token or as a quoted-string. |
 // | When quoted-string syntax is used for a parameter value, the unescaped    |
-// | value is expected to conform to the token syntax defined by HTTP.         |
+// | value MUST conform to the token syntax defined by HTTP.                  |
 // |                                                                           |
 // | Examples:                                                                 |
 // |   Sec-WebSocket-Extensions: permessage-deflate                            |
@@ -131,13 +131,25 @@ class sec_websocket_extensions {
     if (token.empty()) return false;
     const std::size_t off = token.size();
     if (off >= sv.size()) return true;
-    // *( ";" extension-param ) -- a ";" is mandatory before each parameter and
-    // empty parameter slots are tolerated, matching parameters syntax. Each
-    // extension-param is token [ "=" ( token / quoted-string ) ].
+    // Each ";" requires a parameter. A quoted value must unescape to a token.
     return helpers::for_each_parameter(
-        sv.substr(off), /*require_parameter=*/false,
+        sv.substr(off), /*require_parameter=*/true,
         [](std::string_view rest, std::size_t& bytes) {
-          return helpers::consume_extension_parameter(rest, bytes);
+          if (!helpers::consume_extension_parameter(rest, bytes)) return false;
+          std::string_view value = rest.substr(0, bytes);
+          const std::size_t equals = value.find('=');
+          if (equals == std::string_view::npos) return true;
+          value.remove_prefix(equals + 1);
+          if (value.empty()) return false;
+          if (value.front() != '"') return true;
+          if (value.size() < 3) return false;
+          value.remove_prefix(1);
+          value.remove_suffix(1);
+          for (std::size_t i = 0; i < value.size(); ++i) {
+            if (value[i] == '\\' && ++i == value.size()) return false;
+            if (!helpers::is_token(value[i])) return false;
+          }
+          return true;
         });
   }
 };

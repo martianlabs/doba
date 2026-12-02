@@ -37,7 +37,7 @@ using martianlabs::doba::protocol::http::headers::sec_websocket_version;
 // +---------------------------------------------------------------------------+
 DOBA_TEST("check accepts valid values") {
   constexpr std::string_view cases[] = {
-      "", ",", "0", "1", "13", "255", "0, 13, 255", ", 13, , 8,",
+      "0", "1", "13", "255", "0, 13, 255", ", 13, , 8,",
   };
   for (const auto source : cases) {
     DOBA_EXPECT(sec_websocket_version::check(source));
@@ -52,7 +52,7 @@ DOBA_TEST("check accepts valid values") {
 // +---------------------------------------------------------------------------+
 DOBA_TEST("check rejects invalid values") {
   constexpr std::string_view cases[] = {
-      " ", "-1", "+1", "256", "999", "01", "1.0", "\"13\"", "13;", "13,\r8",
+      "", ",", ", ,", ",\t,", " ", "-1", "+1", "256", "999", "01", "1.0", "\"13\"", "13;", "13,\r8",
   };
   for (const auto source : cases) {
     DOBA_EXPECT(!sec_websocket_version::check(source));
@@ -98,6 +98,11 @@ DOBA_TEST("check accepts decimal octet boundaries") {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
     DOBA_EXPECT(sec_websocket_version::check(source));
   }
+  for (unsigned int value = 0; value <= 255; ++value) {
+    const std::string text = std::to_string(value);
+    martianlabs::doba::tests::unit::test_helper::set_context(text);
+    DOBA_EXPECT(sec_websocket_version::check(text));
+  }
 }
 
 // +===========================================================================+
@@ -111,5 +116,23 @@ DOBA_TEST("check rejects decimal octet boundaries") {
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
     DOBA_EXPECT(!sec_websocket_version::check(source));
+  }
+  for (unsigned int value = 256; value <= 999; ++value) {
+    const std::string text = std::to_string(value);
+    martianlabs::doba::tests::unit::test_helper::set_context(text);
+    DOBA_EXPECT(!sec_websocket_version::check(text));
+  }
+  for (unsigned int value = 0; value <= 255; ++value) {
+    const std::string text = "0" + std::to_string(value);
+    martianlabs::doba::tests::unit::test_helper::set_context(text);
+    DOBA_EXPECT(!sec_websocket_version::check(text));
+  }
+  for (const auto invalid : {"256", "01", "word", "13;"}) {
+    for (const auto& text : {std::string(invalid) + ",13,255",
+                             "0," + std::string(invalid) + ",255",
+                             "0,13," + std::string(invalid)}) {
+      martianlabs::doba::tests::unit::test_helper::set_context(text);
+      DOBA_EXPECT(!sec_websocket_version::check(text));
+    }
   }
 }

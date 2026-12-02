@@ -40,6 +40,7 @@ using namespace martianlabs::doba::protocol::http::v11;
 // /////////////////////////////////////////////////////////////////////////////
 int main() {
   http_server<> http_server({.ip = "0.0.0.0", .port = "8080"});
+// docs:begin search-handler
   http_server.add_route(
       "GET", "/search", [](const request& req, response& res) {
         res.ok_200();
@@ -60,6 +61,7 @@ int main() {
             .set_body(body);
         return;
       });
+// docs:end search-handler
   http_server.start();
   signaler::wait();
   return 0;

@@ -1,10 +1,23 @@
 <a name="cooperative-http-handlers-on-tcp"></a>
 
-# Cooperative HTTP handlers on TCP
+# Let a handler wait before replying
 
+Let's run a handler that waits briefly and another that replies straight away. You'll use the same HTTP engine for both, over the native TCP transport.
 
-Linux and Windows. Build `http_async_routes` with examples enabled, run it and press
-Enter to stop. It listens on `127.0.0.1:8080` with one transport worker.
+<!-- tutorial-run -->
+
+## Send a request
+
+```sh
+curl -i http://127.0.0.1:8080/wait/7
+curl -i http://127.0.0.1:8080/sync
+```
+
+You should get **7** after a short wait and **sync** from the direct handler.
+
+## Walk through the example
+
+The example listens on `127.0.0.1:8080` with one transport worker.
 An optional first argument selects another port, for example
 `http_async_routes 18080`. The executable-example test uses an isolated port.
 
@@ -28,3 +41,7 @@ This example uses plain TCP. For TLS see the coroutine route in
 [https_hello_world](../https_hello_world/index.md). The portable
 [processing_turns](../processing_turns/index.md) example uses an in-memory
 adapter instead. See [the engine contract](../../../../reference/protocol/http/v11/engine.md).
+
+## Make it yours
+
+Request **/wait/42**. After its short wait, the body should be **42**. A managed wait lets other work progress; a blocking call inside your handler still occupies its worker.

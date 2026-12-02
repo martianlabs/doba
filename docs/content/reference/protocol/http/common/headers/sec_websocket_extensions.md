@@ -6,7 +6,7 @@
 
 **Header:** [include/protocol/http/common/headers/sec_websocket_extensions.h](../../../../../../../include/protocol/http/common/headers/sec_websocket_extensions.h)
 
-Requires at least one extension token, optionally followed by semicolon-separated extension parameters. Parameters may be bare tokens or `name=value`, and empty semicolon slots are accepted. It does not negotiate extensions.
+Requires at least one extension token, optionally followed by semicolon-separated extension parameters. Parameters may be bare tokens or `name=value`. Each semicolon needs a parameter; quoted values must yield a nonempty HTTP token after unescaping. It does not negotiate extensions.
 
 <a id="api"></a>
 <a id="type-sec-websocket-extensions"></a>

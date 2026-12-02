@@ -39,15 +39,9 @@ and a **1 Gbps public connection**, upgradable to **25 Gbps**.
 ![HttpArena overall top 15: total points including completeness; higher is better.](../../../resources/benchmarks/benchmark-overall-dark.svg)
 
 
-
-
-
 <a name="baseline"></a>
 
 ![HttpArena baseline: selected requests per second; higher is better.](../../../resources/benchmarks/benchmark-baseline-dark.svg)
-
-
-
 
 
 <a name="pipelined"></a>
@@ -55,15 +49,9 @@ and a **1 Gbps public connection**, upgradable to **25 Gbps**.
 ![HttpArena pipelined: selected requests per second; higher is better.](../../../resources/benchmarks/benchmark-pipelined-dark.svg)
 
 
-
-
-
 <a name="limited-conn"></a>
 
 ![HttpArena limited-conn: selected requests per second; higher is better.](../../../resources/benchmarks/benchmark-limited-conn-dark.svg)
-
-
-
 
 
 <a name="latency-10k"></a>
@@ -71,15 +59,9 @@ and a **1 Gbps public connection**, upgradable to **25 Gbps**.
 ![HttpArena latency-10k: upstream fixed-rate score, p99 latency, achieved rate and status.](../../../resources/benchmarks/benchmark-latency-10k-dark.svg)
 
 
-
-
-
 <a name="latency-1m"></a>
 
 ![HttpArena latency-1m: upstream fixed-rate score, p99 latency, achieved rate and status.](../../../resources/benchmarks/benchmark-latency-1m-dark.svg)
-
-
-
 
 
 <a name="latency-500k-8cpu"></a>
@@ -87,15 +69,9 @@ and a **1 Gbps public connection**, upgradable to **25 Gbps**.
 ![HttpArena latency-500k-8cpu: upstream fixed-rate score, p99 latency, achieved rate and status.](../../../resources/benchmarks/benchmark-latency-500k-8cpu-dark.svg)
 
 
-
-
-
 <a name="async"></a>
 
 ![HttpArena async: selected requests per second; higher is better.](../../../resources/benchmarks/benchmark-async-dark.svg)
-
-
-
 
 
 <a name="json-comp"></a>
@@ -103,15 +79,9 @@ and a **1 Gbps public connection**, upgradable to **25 Gbps**.
 ![HttpArena json-comp: compression-adjusted requests per second; higher is better.](../../../resources/benchmarks/benchmark-json-comp-dark.svg)
 
 
-
-
-
 <a name="json-tls"></a>
 
 ![HttpArena json-tls: selected requests per second; higher is better.](../../../resources/benchmarks/benchmark-json-tls-dark.svg)
-
-
-
 
 
 <a name="8gbit"></a>
@@ -119,15 +89,9 @@ and a **1 Gbps public connection**, upgradable to **25 Gbps**.
 ![HttpArena 8gbit: upstream fixed-rate score, p99 latency, achieved rate and status.](../../../resources/benchmarks/benchmark-8gbit-dark.svg)
 
 
-
-
-
 <a name="static-tls"></a>
 
 ![HttpArena static-tls: selected requests per second; higher is better.](../../../resources/benchmarks/benchmark-static-tls-dark.svg)
-
-
-
 
 
 <a name="memory"></a>
@@ -155,15 +119,9 @@ All source values are preserved in the complete parsed data linked below.
 ![HttpArena baseline: sampled peak memory for the overall top 15; lower is better; linear scale from zero; independent scale per workload, shared by its connection panels.](../../../resources/benchmarks/benchmark-memory-baseline-dark.svg)
 
 
-
-
-
 <a name="memory-pipelined"></a>
 
 ![HttpArena pipelined: sampled peak memory for the overall top 15; lower is better; linear scale from zero; independent scale per workload, shared by its connection panels.](../../../resources/benchmarks/benchmark-memory-pipelined-dark.svg)
-
-
-
 
 
 <a name="memory-limited-conn"></a>
@@ -171,15 +129,9 @@ All source values are preserved in the complete parsed data linked below.
 ![HttpArena limited-conn: sampled peak memory for the overall top 15; lower is better; linear scale from zero; independent scale per workload, shared by its connection panels.](../../../resources/benchmarks/benchmark-memory-limited-conn-dark.svg)
 
 
-
-
-
 <a name="memory-latency-10k"></a>
 
 ![HttpArena latency-10k: sampled peak memory for the overall top 15; lower is better; linear scale from zero; independent scale per workload, shared by its connection panels. Achieved rate and measurement status are shown alongside RAM.](../../../resources/benchmarks/benchmark-memory-latency-10k-dark.svg)
-
-
-
 
 
 <a name="memory-latency-1m"></a>
@@ -187,15 +139,9 @@ All source values are preserved in the complete parsed data linked below.
 ![HttpArena latency-1m: sampled peak memory for the overall top 15; lower is better; linear scale from zero; independent scale per workload, shared by its connection panels. Achieved rate and measurement status are shown alongside RAM.](../../../resources/benchmarks/benchmark-memory-latency-1m-dark.svg)
 
 
-
-
-
 <a name="memory-latency-500k-8cpu"></a>
 
 ![HttpArena latency-500k-8cpu: sampled peak memory for the overall top 15; lower is better; linear scale from zero; independent scale per workload, shared by its connection panels. Achieved rate and measurement status are shown alongside RAM.](../../../resources/benchmarks/benchmark-memory-latency-500k-8cpu-dark.svg)
-
-
-
 
 
 <a name="memory-async"></a>
@@ -203,15 +149,9 @@ All source values are preserved in the complete parsed data linked below.
 ![HttpArena async: sampled peak memory for the overall top 15; lower is better; linear scale from zero; independent scale per workload, shared by its connection panels.](../../../resources/benchmarks/benchmark-memory-async-dark.svg)
 
 
-
-
-
 <a name="memory-json-comp"></a>
 
 ![HttpArena json-comp: sampled peak memory for the overall top 15; lower is better; linear scale from zero; independent scale per workload, shared by its connection panels. Separate 4,096 and 16,384 connection panels, ordered by RAM at 4,096 connections.](../../../resources/benchmarks/benchmark-memory-json-comp-dark.svg)
-
-
-
 
 
 <a name="memory-json-tls"></a>
@@ -219,23 +159,14 @@ All source values are preserved in the complete parsed data linked below.
 ![HttpArena json-tls: sampled peak memory for the overall top 15; lower is better; linear scale from zero; independent scale per workload, shared by its connection panels.](../../../resources/benchmarks/benchmark-memory-json-tls-dark.svg)
 
 
-
-
-
 <a name="memory-8gbit"></a>
 
 ![HttpArena 8gbit: sampled peak memory for the overall top 15; lower is better; linear scale from zero; independent scale per workload, shared by its connection panels. Achieved rate and measurement status are shown alongside RAM.](../../../resources/benchmarks/benchmark-memory-8gbit-dark.svg)
 
 
-
-
-
 <a name="memory-static-tls"></a>
 
 ![HttpArena static-tls: sampled peak memory for the overall top 15; lower is better; linear scale from zero; independent scale per workload, shared by its connection panels.](../../../resources/benchmarks/benchmark-memory-static-tls-dark.svg)
-
-
-
 
 
 **Source and measurement notes:** [Original summary](../../../resources/benchmarks/summary.txt)

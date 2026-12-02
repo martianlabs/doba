@@ -28,6 +28,10 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
+#include <locale>
+#include <sstream>
+#include <utility>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -102,8 +106,12 @@ response file_request(router<request, response>& routes,
 // /////////////////////////////////////////////////////////////////////////////
 std::string file_body(response& value) {
   auto serialized = value.serialize();
-  std::string body;
-  if (serialized.source) serialized.source->read_all(body);
+  std::string body(serialized.body);
+  if (serialized.source) {
+    serialized.source->read_all(body);
+    if (!serialized.source->eof() || serialized.source->failed())
+      throw std::runtime_error("Static response source did not complete");
+  }
   return body;
 }
 
@@ -141,6 +149,8 @@ DOBA_TEST("static file server serves types binary empty files and HEAD") {
   DOBA_EXPECT_EQUAL(head.get_header("Content-Length").second, "5");
   auto serialized = head.serialize();
   DOBA_EXPECT(!serialized.source);
+  DOBA_EXPECT(serialized.body.empty());
+  DOBA_EXPECT(serialized.head.starts_with("HTTP/1.1 200 OK\r\n"));
   auto empty = file_request(routes, "GET", "/assets/empty");
   DOBA_EXPECT_EQUAL(file_body(empty), "");
 }
@@ -697,10 +707,17 @@ DOBA_TEST(
 DOBA_TEST(
     "static file helpers support HTTP dates and content hash boundaries") {
   using namespace martianlabs::doba::protocol::http::v11::detail;
-  DOBA_EXPECT_EQUAL(static_file_time("Sun, 06 Nov 1994 08:49:37 GMT"),
-                    static_file_time("Sunday, 06-Nov-94 08:49:37 GMT"));
-  DOBA_EXPECT_EQUAL(static_file_time("Sun, 06 Nov 1994 08:49:37 GMT"),
-                    static_file_time("Sun Nov  6 08:49:37 1994"));
+  for (const auto stamp : {"Sun, 06 Nov 1994 08:49:37 GMT",
+                            "Sunday, 06-Nov-94 08:49:37 GMT",
+                            "Sun Nov  6 08:49:37 1994"}) {
+    const auto parsed = static_file_time(stamp);
+    DOBA_EXPECT(parsed.has_value());
+    DOBA_EXPECT_EQUAL(*parsed, 784111777);
+  }
+  for (const auto invalid : {"", "Sun, 31 Feb 1994 08:49:37 GMT",
+                              "Sun, 06 Nov 1994 25:49:37 GMT"}) {
+    DOBA_EXPECT(!static_file_time(invalid).has_value());
+  }
   DOBA_EXPECT_EQUAL(date_server::format(784111777),
                     "Sun, 06 Nov 1994 08:49:37 GMT");
   DOBA_EXPECT_EQUAL(
@@ -709,6 +726,16 @@ DOBA_TEST(
   DOBA_EXPECT_EQUAL(
       static_file_etag(std::string(64, 'a')),
       "\"ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb\"");
+  const std::pair<std::size_t, std::string_view> boundaries[] = {
+      {55, "\"9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318\""},
+      {56, "\"b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a\""},
+      {63, "\"7d3e74a05d7db15bce4ad9ec0658ea98e3f06eeecf16b4c6fff2da457ddc2f34\""},
+      {65, "\"635361c48bb9eab14198e76ea8ab7f1a41685d6ad62aa9146d301d4f17eb0ae0\""},
+  };
+  for (const auto& [size, expected] : boundaries) {
+    DOBA_EXPECT_EQUAL(static_file_etag(std::string(size, 'a')), expected);
+  }
+
 }
 
 DOBA_TEST("static file ranges work for cached and streamed representations") {
@@ -723,33 +750,49 @@ DOBA_TEST("static file ranges work for cached and streamed representations") {
             .cache = cache_enabled ? std::make_shared<static_file_cache>()
                                    : nullptr});
     struct range_case {
-      std::string_view range, status, body;
+      std::string_view range, status, body, content_range;
     };
     const range_case cases[] = {
-        {"bytes=2-4", "206", "234"},
-        {"bytes=8-", "206", "89"},
-        {"bytes=-3", "206", "789"},
-        {"bytes=0-999", "206", "0123456789"},
-        {"BYTES=2-3", "206", "23"},
-        {"bytes=10-", "416", ""},
-        {"bytes=-0", "416", ""},
-        {"bytes=4-2", "200", "0123456789"},
-        {"other=0-1", "200", "0123456789"},
-        {"bytes=0-1,4-5", "200", "0123456789"},
-        {"bytes=999999999999999999999999-", "200", "0123456789"},
+        {"bytes=2-4", "206", "234", "bytes 2-4/10"},
+        {"bytes=8-", "206", "89", "bytes 8-9/10"},
+        {"bytes=-3", "206", "789", "bytes 7-9/10"},
+        {"bytes=0-999", "206", "0123456789", "bytes 0-9/10"},
+        {"BYTES=2-3", "206", "23", "bytes 2-3/10"},
+        {"bytes=10-", "416", "", "bytes */10"},
+        {"bytes=-0", "416", "", "bytes */10"},
+        {"bytes=4-2", "200", "0123456789", ""},
+        {"other=0-1", "200", "0123456789", ""},
+        {"bytes=0-1,4-5", "200", "0123456789", ""},
+        {"bytes=999999999999999999999999-", "200", "0123456789", ""},
     };
     for (const auto& test : cases) {
       auto result = file_request(routes, "GET", "/file",
                                  "Range: " + std::string(test.range) + "\r\n");
+      if (test.content_range.empty()) {
+        DOBA_EXPECT(!result.has_header("Content-Range"));
+      } else {
+        DOBA_EXPECT_EQUAL(result.get_header("Content-Range").second,
+                          test.content_range);
+      }
       auto wire = result.serialize();
       DOBA_EXPECT(
           wire.head.starts_with("HTTP/1.1 " + std::string(test.status)));
-      std::string body;
-      if (wire.source) wire.source->read_all(body);
+      DOBA_EXPECT_EQUAL(result.get_header("Content-Length").second,
+                        std::to_string(test.body.size()));
+      std::string body(wire.body);
+      if (wire.source) {
+        wire.source->read_all(body);
+        DOBA_EXPECT(wire.source->eof() && !wire.source->failed());
+      }
       DOBA_EXPECT_EQUAL(body, test.body);
     }
     auto head = file_request(routes, "HEAD", "/file", "Range: bytes=2-4\r\n");
     DOBA_EXPECT_EQUAL(head.get_header("Content-Length").second, "10");
+    DOBA_EXPECT(!head.has_header("Content-Range"));
+    auto head_wire = head.serialize();
+    DOBA_EXPECT(head_wire.head.starts_with("HTTP/1.1 200 OK\r\n"));
+    DOBA_EXPECT(head_wire.body.empty());
+    DOBA_EXPECT(!head_wire.source);
     auto empty = file_request(routes, "GET", "/empty", "Range: bytes=0-\r\n");
     DOBA_EXPECT(file_status(empty).starts_with("HTTP/1.1 416"));
     auto original = file_request(routes, "GET", "/file");
@@ -794,6 +837,8 @@ DOBA_TEST("static files negotiate compressed variants and enforce exclusions") {
     if (!test.coding.empty()) {
       DOBA_EXPECT_EQUAL(result.get_header("Content-Encoding").second,
                         test.coding);
+    } else {
+      DOBA_EXPECT(!result.has_header("Content-Encoding"));
     }
     DOBA_EXPECT_EQUAL(result.get_header("Vary").second, "Accept-Encoding");
     DOBA_EXPECT_EQUAL(file_body(result), test.body);
@@ -904,6 +949,7 @@ DOBA_TEST("static file cache keeps hits after requests for missing files") {
   key += '\0';
   key += "file";
   const auto original = cache->find(key);
+  DOBA_EXPECT(original != nullptr);
   auto missing = file_request(routes, "GET", "/missing");
   DOBA_EXPECT(file_status(missing).starts_with("HTTP/1.1 404"));
   auto next = file_request(routes, "GET", "/file");
@@ -978,12 +1024,23 @@ DOBA_TEST("static cached dates never advertise a future last modified time") {
                           .count();
   for (int i = 0; i < 2; ++i) {
     auto result = file_request(routes, "HEAD", "/file");
-    const auto modified =
-        detail::static_file_time(result.get_header("Last-Modified").second);
+    std::tm parsed{};
+    std::istringstream stamp(result.get_header("Last-Modified").second);
+    stamp.imbue(std::locale::classic());
+    stamp >> std::get_time(&parsed, "%a, %d %b %Y %H:%M:%S GMT");
+    DOBA_EXPECT(!stamp.fail());
+    const auto day = std::chrono::year_month_day(
+        std::chrono::year(parsed.tm_year + 1900),
+        std::chrono::month(static_cast<unsigned>(parsed.tm_mon + 1)),
+        std::chrono::day(static_cast<unsigned>(parsed.tm_mday)));
+    DOBA_EXPECT(day.ok());
+    const auto modified = std::chrono::duration_cast<std::chrono::seconds>(
+        (std::chrono::sys_days(day) + std::chrono::hours(parsed.tm_hour) +
+         std::chrono::minutes(parsed.tm_min) + std::chrono::seconds(parsed.tm_sec))
+            .time_since_epoch()).count();
     const auto after = std::chrono::duration_cast<std::chrono::seconds>(
                            std::chrono::system_clock::now().time_since_epoch())
                            .count();
-    DOBA_EXPECT(modified.has_value());
-    DOBA_EXPECT(*modified >= before && *modified <= after);
+    DOBA_EXPECT(modified >= before && modified <= after);
   }
 }
