@@ -163,6 +163,12 @@ The workflow prepares the files. Deploying the website is a separate step.
 
 - Edit **content/**. Give each web page one main text heading.
 - Keep it short, friendly and useful. Explain what the reader needs to do.
+- Lead with an action and a result the reader can check. Keep one idea per
+  paragraph and let headings do some of the talking.
+- Let personality come from natural wording and small asides. Keep the next
+  action easy to spot.
+- Introduce technical detail when it helps the current task. Link to the exact
+  API contract for the deeper rules.
 - Start a tutorial with what we'll build and what the reader needs. Give them
   a first result to check, explain the code they just ran, and suggest a small
   change to try. End with a useful next step.
@@ -175,6 +181,10 @@ The workflow prepares the files. Deploying the website is a separate step.
 Put guided steps in **learningPaths** in **site.config.mjs**. Orbit uses that
 order for the sidebar, progress and previous/next links, even across sections.
 Keep the path links in **content/learn/index.md** in the same order.
+
+**scripts/navigation.mjs** groups every page into the shared sidebar. New pages
+inside an existing topic join automatically; a new top-level area needs a group.
+The build checks that every page has a home in the tree.
 
 For a runnable example tutorial, add `<!-- tutorial-run -->` where its build
 and launch steps belong. **scripts/tutorials.mjs** reads the target from the

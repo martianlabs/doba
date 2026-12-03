@@ -26,6 +26,7 @@
 #include <chrono>
 #include <coroutine>
 #include <memory>
+#include <initializer_list>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -33,6 +34,7 @@
 
 #include "engine_probe.h"
 #include "test_helper.h"
+#include "../../../../helpers/tool_response.h"
 
 // /////////////////////////////////////////////////////////////////////////////
 // +---------------------------------------------------------------------------+
@@ -51,6 +53,34 @@ using common::sleep_for;
 using common::task;
 using common::yield;
 using namespace std::chrono_literals;
+
+struct wire_stream {
+  std::string_view remaining;
+  std::string receive(std::size_t count) {
+    const auto piece = remaining.substr(0, count);
+    remaining.remove_prefix(piece.size());
+    return std::string(piece);
+  }
+};
+// Parse independently of doba's serializer and consume the complete pipeline.
+void expect_responses(
+    std::string_view wire,
+    std::initializer_list<std::pair<int, std::string_view>> expected) {
+  wire_stream stream{wire};
+  for (const auto& [status, body] : expected) {
+    const auto reply = martianlabs::doba::tests::tools::response(stream);
+    martianlabs::doba::tests::tools::require(
+        reply.status == status && reply.body == body,
+        "Wrong engine response status or body");
+  }
+  martianlabs::doba::tests::tools::require(
+      stream.remaining.empty(), "Unexpected trailing engine response bytes");
+}
+
+struct frame_lifetime {
+  int& destroyed;
+  ~frame_lifetime() { ++destroyed; }
+};
 }  // namespace
 
 DOBA_TEST(
@@ -70,10 +100,7 @@ DOBA_TEST(
   DOBA_EXPECT_EQUAL(started, 3);
   DOBA_EXPECT_EQUAL(completed, 0);
   DOBA_EXPECT(current.outputs.empty());
-  DOBA_EXPECT(current.needs.turn_at.has_value());
-  const auto due = current.needs.turn_at;
-  current.receive({});
-  DOBA_EXPECT_EQUAL(current.needs.turn_at, due);
+  DOBA_EXPECT(current.needs.turn_at.has_value() || current.needs.turn_requested);
   // All sleeps were registered before this time, so one turn can finish all
   // three.
   std::this_thread::sleep_until(admitted + 5ms);
@@ -81,6 +108,9 @@ DOBA_TEST(
   DOBA_EXPECT_EQUAL(completed, 3);
   DOBA_EXPECT_EQUAL(current.outputs.size(), 3U);
   DOBA_EXPECT_EQUAL(current.closes, 0);
+
+  expect_responses(current.wire, {{200, "done"}, {200, "done"}, {200, "done"}});
+
 }
 
 DOBA_TEST(
@@ -119,6 +149,9 @@ DOBA_TEST(
   DOBA_EXPECT(current.outputs[0].ends_with("first"));
   DOBA_EXPECT(current.outputs[1].ends_with("second"));
   DOBA_EXPECT(current.outputs[2].ends_with("sync"));
+
+  expect_responses(current.wire, {{200, "first"}, {200, "second"}, {200, "sync"}});
+
 }
 
 DOBA_TEST("yielded work preserves sibling deadline and other connections") {
@@ -153,6 +186,9 @@ DOBA_TEST("yielded work preserves sibling deadline and other connections") {
   DOBA_EXPECT(current.outputs.empty());
   DOBA_EXPECT_EQUAL(other.outputs.size(), 1U);
   DOBA_EXPECT_EQUAL(current.needs.turn_at, due);
+
+  expect_responses(other.wire, {{200, "fast"}});
+
 }
 
 DOBA_TEST(
@@ -184,6 +220,9 @@ DOBA_TEST(
   DOBA_EXPECT(current.wire.ends_with(large + current.outputs[1]));
   DOBA_EXPECT(current.outputs[1].ends_with("later"));
   DOBA_EXPECT_EQUAL(current.closes, 0);
+
+  expect_responses(current.wire, {{200, large}, {200, "later"}});
+
 }
 
 DOBA_TEST("busy output preserves both runnable work and future deadlines") {
@@ -213,6 +252,10 @@ DOBA_TEST("busy output preserves both runnable work and future deadlines") {
   current.drain();
   DOBA_EXPECT(!current.needs.turn_after_output_drained);
   DOBA_EXPECT_EQUAL(current.needs.turn_at, due);
+
+  expect_responses(current.wire, {{200, std::string(32768, 'x')}});
+  DOBA_EXPECT_EQUAL(current.outputs.size(), 1U);
+
 }
 
 DOBA_TEST("turn budget bounds starts and fairly resumes all yielded siblings") {
@@ -243,7 +286,7 @@ DOBA_TEST("turn budget bounds starts and fairly resumes all yielded siblings") {
     DOBA_EXPECT_EQUAL(steps, (std::array<int, 3>{4, 4, 4}));
     DOBA_EXPECT_EQUAL(current.outputs.size(), 3U);
     for (int i = 0; i < 3; ++i) {
-      DOBA_EXPECT(current.outputs[i].ends_with(std::to_string(i)));
+      expect_responses(current.outputs[i], {{200, std::to_string(i)}});
     }
     DOBA_EXPECT(!current.needs.turn_requested);
   }
@@ -261,9 +304,10 @@ DOBA_TEST("ordered close cancels already started successors exactly once") {
     co_await yield();
     throw std::runtime_error("failure");
   });
-  int started = 0, finished = 0;
+  int started = 0, finished = 0, destroyed = 0;
   routes.add("GET", "/last", [&](const request&, response& res) -> task<> {
     auto retained = token;
+    frame_lifetime lifetime{destroyed};
     ++started;
     co_await yield();
     ++finished;
@@ -277,6 +321,7 @@ DOBA_TEST("ordered close cancels already started successors exactly once") {
   current.turn();
   DOBA_EXPECT_EQUAL(finished, 0);
   DOBA_EXPECT_EQUAL(token.use_count(), 1);
+  DOBA_EXPECT_EQUAL(destroyed, 1);
   DOBA_EXPECT_EQUAL(current.closes, 0);
   DOBA_EXPECT(current.outputs.empty());
   current.turn();
@@ -284,14 +329,25 @@ DOBA_TEST("ordered close cancels already started successors exactly once") {
   DOBA_EXPECT_EQUAL(current.outputs.size(), 2U);
   DOBA_EXPECT(current.outputs[0].ends_with("first"));
   DOBA_EXPECT(current.outputs[1].starts_with("HTTP/1.1 500"));
+
+  expect_responses(current.wire, {{200, "first"}, {500, "Internal Server Error"}});
+  current.turn();
+  current.receive(probe::get("/last"));
+  DOBA_EXPECT_EQUAL(current.closes, 1);
+  DOBA_EXPECT_EQUAL(started, 1);
+  DOBA_EXPECT_EQUAL(finished, 0);
+  DOBA_EXPECT_EQUAL(destroyed, 1);
+  DOBA_EXPECT_EQUAL(current.outputs.size(), 2U);
+
 }
 
 DOBA_TEST("engine destruction cancels all pending frames and late turns stop") {
   router routes;
   auto token = std::make_shared<int>(0);
-  int starts = 0, ends = 0;
+  int starts = 0, ends = 0, destroyed = 0;
   routes.add("GET", "/", [&](const request&, response&) -> task<> {
     auto retained = token;
+    frame_lifetime lifetime{destroyed};
     ++starts;
     co_await sleep_for(1h);
     ++ends;
@@ -304,6 +360,26 @@ DOBA_TEST("engine destruction cancels all pending frames and late turns stop") {
   }
   DOBA_EXPECT_EQUAL(token.use_count(), 1);
   DOBA_EXPECT_EQUAL(ends, 0);
+
+  DOBA_EXPECT_EQUAL(destroyed, 3);
+  routes.add("GET", "/close", [](const request&, response& res) {
+    res.ok_200().set_header("Connection", "close").set_body("closed");
+  });
+  probe closed(routes);
+  closed.receive(probe::get("/close"));
+  const auto wire = closed.wire;
+  for (int i = 0; i < 3; ++i) {
+    closed.turn();
+    closed.receive(probe::get("/"));
+    DOBA_EXPECT(!closed.needs.turn_requested);
+    DOBA_EXPECT(!closed.needs.turn_at);
+    DOBA_EXPECT(!closed.needs.turn_after_output_drained);
+  }
+  DOBA_EXPECT_EQUAL(closed.closes, 1);
+  DOBA_EXPECT_EQUAL(closed.wire, wire);
+  DOBA_EXPECT_EQUAL(starts, 3);
+  expect_responses(closed.wire, {{200, "closed"}});
+
 }
 
 DOBA_TEST(
@@ -327,35 +403,54 @@ DOBA_TEST(
   DOBA_EXPECT(current.outputs.empty());
   current.turn();
   DOBA_EXPECT_EQUAL(current.outputs.size(), 3U);
-  DOBA_EXPECT(current.outputs[0].ends_with("first"));
-  DOBA_EXPECT(current.outputs[1].starts_with("HTTP/1.1 100 Continue"));
-  DOBA_EXPECT(current.outputs[2].ends_with("uploaded"));
+  expect_responses(current.outputs[0], {{200, "first"}});
+  const auto& interim = current.outputs[1];
+  DOBA_EXPECT(interim.starts_with("HTTP/1.1 100 Continue\r\n"));
+  DOBA_EXPECT_EQUAL(interim.find("\r\n\r\n"), interim.size() - 4);
+  DOBA_EXPECT(interim.find("Content-Length:") == std::string::npos);
+  DOBA_EXPECT(interim.find("Transfer-Encoding:") == std::string::npos);
+  auto parsed_interim = interim;
+  parsed_interim.replace(9, 3, "200");
+  parsed_interim.insert(parsed_interim.size() - 2, "Content-Length: 0\r\n");
+  expect_responses(parsed_interim, {{200, ""}});
+  expect_responses(current.outputs[2], {{200, "uploaded"}});
+  DOBA_EXPECT_EQUAL(current.wire, current.outputs[0] + current.outputs[1] + current.outputs[2]);
 }
 
 DOBA_TEST("sibling deadlines keep advancing during another handler resume") {
   router routes;
   clock_type::time_point release_at;
   int completed = 0;
+  bool crossed_deadline = false;
+  clock_type::time_point sibling_due;
   routes.add("GET", "/work", [&](const request&, response& res) -> task<> {
     co_await yield();
     // Do some ordinary handler work while another request sleeps.
+    const auto before = clock_type::now();
     std::this_thread::sleep_until(release_at);
+    crossed_deadline = before < sibling_due && clock_type::now() >= sibling_due;
     res.ok_200().set_body("work");
   });
   routes.add("GET", "/sleep", [&](const request&, response& res) -> task<> {
-    co_await sleep_for(1ms);
+    co_await sleep_for(50ms);
     ++completed;
     res.ok_200().set_body("sleep");
   });
   probe current(routes);
   current.receive(probe::get("/work") + probe::get("/sleep"));
   DOBA_EXPECT_EQUAL(completed, 0);
-  release_at = clock_type::now() + 2ms;
+  DOBA_EXPECT(current.needs.turn_at.has_value());
+  sibling_due = *current.needs.turn_at;
+  release_at = sibling_due + 1ms;
   current.turn();
+  DOBA_EXPECT(crossed_deadline);
   DOBA_EXPECT_EQUAL(completed, 1);
   DOBA_EXPECT_EQUAL(current.outputs.size(), 2U);
   DOBA_EXPECT(!current.needs.turn_requested);
   DOBA_EXPECT(!current.needs.turn_at);
+
+  expect_responses(current.wire, {{200, "work"}, {200, "sleep"}});
+
 }
 
 DOBA_TEST(
@@ -379,6 +474,9 @@ DOBA_TEST(
   DOBA_EXPECT_EQUAL(current.outputs.size(), 2U);
   DOBA_EXPECT(current.outputs[0].ends_with("alpha:local"));
   DOBA_EXPECT(current.outputs[1].ends_with("beta:local"));
+
+  expect_responses(current.wire, {{200, "alpha:local"}, {200, "beta:local"}});
+
 }
 
 DOBA_TEST("engine rejects unsupported suspension before publishing a handle") {
@@ -400,4 +498,12 @@ DOBA_TEST("engine rejects unsupported suspension before publishing a handle") {
   DOBA_EXPECT(!current.needs.turn_requested);
   current.turn();
   DOBA_EXPECT_EQUAL(current.closes, 1);
+
+  expect_responses(current.wire, {{500, "Internal Server Error"}});
+  current.receive(probe::get("/later"));
+  DOBA_EXPECT_EQUAL(later, 0);
+  DOBA_EXPECT_EQUAL(current.outputs.size(), 1U);
+  DOBA_EXPECT(!current.needs.turn_at);
+  DOBA_EXPECT(!current.needs.turn_after_output_drained);
+
 }

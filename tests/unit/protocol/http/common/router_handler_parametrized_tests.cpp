@@ -68,6 +68,7 @@ DOBA_TEST("matching requires the complete route shape") {
       "/items/:id",
       [](const router_empty_request&, router_value_response&, int) {});
   DOBA_EXPECT(handler.matches("/items/42"));
+  DOBA_EXPECT(!handler.matches("/other/42"));
   DOBA_EXPECT(!handler.matches("/items/"));
   DOBA_EXPECT(!handler.matches("/items/42/"));
   DOBA_EXPECT(!handler.matches("/items/42/details"));
@@ -77,15 +78,21 @@ DOBA_TEST("matching requires the complete route shape") {
 // | [>] invoke passes parsed values to the callback             ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("invoke passes parsed values to the callback") {
+  int calls = 0;
   bool invoked = false;
+  const router_empty_request* seen_request = nullptr;
+  router_value_response* seen_response = nullptr;
   auto handler =
       make_router_handler_parametrized<router_empty_request,
                                        router_value_response, std::uint64_t,
                                        bool, double, std::string>(
           "/items/:id/:enabled/:score/:name",
-          [&invoked](const router_empty_request&, router_value_response& res,
+          [&](const router_empty_request& req, router_value_response& res,
                      std::uint64_t id, bool enabled, double score,
                      const std::string& name) {
+            calls++;
+            seen_request = &req;
+            seen_response = &res;
             invoked = id == 42 && enabled && score == 1.5 && name == "doba";
             res.value = name;
           });
@@ -94,6 +101,9 @@ DOBA_TEST("invoke passes parsed values to the callback") {
   handler.invoke(req, res, "/items/42/true/1.5/doba");
   DOBA_EXPECT(invoked);
   DOBA_EXPECT_EQUAL(res.value, "doba");
+  DOBA_EXPECT_EQUAL(calls, 1);
+  DOBA_EXPECT(seen_request == &req);
+  DOBA_EXPECT(seen_response == &res);
 }
 
 // +===========================================================================+
@@ -127,6 +137,10 @@ DOBA_TEST("invoke rejects paths with invalid parameters") {
   }
   DOBA_EXPECT(threw);
   DOBA_EXPECT(!invoked);
+
+  DOBA_EXPECT(handler.matches("/items/7"));
+  handler.invoke(req, res, "/items/7");
+  DOBA_EXPECT(invoked);
 }
 
 // +===========================================================================+
@@ -138,8 +152,23 @@ DOBA_TEST("route conversion accepts every boolean spelling") {
     bool expected;
   };
   const test_case cases[] = {
-      {"false", false}, {"FALSE", false}, {"FaLsE", false},
-      {"0", false},     {"1", true},
+      {"false", false}, {"False", false}, {"fAlse", false},
+      {"FAlse", false}, {"faLse", false}, {"FaLse", false},
+      {"fALse", false}, {"FALse", false}, {"falSe", false},
+      {"FalSe", false}, {"fAlSe", false}, {"FAlSe", false},
+      {"faLSe", false}, {"FaLSe", false}, {"fALSe", false},
+      {"FALSe", false}, {"falsE", false}, {"FalsE", false},
+      {"fAlsE", false}, {"FAlsE", false}, {"faLsE", false},
+      {"FaLsE", false}, {"fALsE", false}, {"FALsE", false},
+      {"falSE", false}, {"FalSE", false}, {"fAlSE", false},
+      {"FAlSE", false}, {"faLSE", false}, {"FaLSE", false},
+      {"fALSE", false}, {"FALSE", false}, {"true", true},
+      {"True", true}, {"tRue", true}, {"TRue", true},
+      {"trUe", true}, {"TrUe", true}, {"tRUe", true},
+      {"TRUe", true}, {"truE", true}, {"TruE", true},
+      {"tRuE", true}, {"TRuE", true}, {"trUE", true},
+      {"TrUE", true}, {"tRUE", true}, {"TRUE", true},
+      {"0", false}, {"1", true},
   };
   for (const auto& test : cases) {
     const std::string path = "/value/" + std::string(test.input);
@@ -401,6 +430,10 @@ DOBA_TEST("route conversion rejects negative unsigned values") {
     }
     DOBA_EXPECT(sync_threw);
     DOBA_EXPECT_EQUAL(sync_calls, 0);
+
+    DOBA_EXPECT(handler.matches("/value/7"));
+    handler.invoke(req, res, "/value/7");
+    DOBA_EXPECT_EQUAL(sync_calls, 1);
   }
 }
 
@@ -473,6 +506,10 @@ DOBA_TEST("route conversion rejects floating point range errors") {
     }
     DOBA_EXPECT(sync_threw);
     DOBA_EXPECT_EQUAL(sync_calls, 0);
+
+    DOBA_EXPECT(handler.matches("/value/1.5"));
+    handler.invoke(req, res, "/value/1.5");
+    DOBA_EXPECT_EQUAL(sync_calls, 1);
   }
 }
 
@@ -548,4 +585,9 @@ DOBA_TEST("later parameter failures never invoke the callback") {
     DOBA_EXPECT(threw);
     DOBA_EXPECT_EQUAL(calls, 0);
   }
+
+  DOBA_EXPECT(handler.matches("/7/true"));
+  router_value_response accepted_response;
+  handler.invoke(router_empty_request{}, accepted_response, "/7/true");
+  DOBA_EXPECT_EQUAL(calls, 1);
 }

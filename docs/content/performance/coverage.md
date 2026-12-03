@@ -7,8 +7,8 @@
 
 **doba 0.1.0, measured rather than guessed.** Linux and Windows were measured locally on **2026-11-10**,
 with optimizations, TLS and examples enabled. The version is declared in
-[version.h](../../../include/version.h). These measurements qualify the tested
-source snapshot; they do not assert that a matching release tag was published.
+[version.h](../../../include/version.h). Each measurement belongs to that
+tested source snapshot.
 These are historical results, not totals for the current checkout. Run the
 [qualification tool](../../../tests/qualification/README.md) for current coverage;
 the reviewed module floors and header inventories live in
@@ -16,7 +16,7 @@ the reviewed module floors and header inventories live in
 
 [Results](#results) / [By module](#by-module) / [Test families](#test-families) /
 [Method](#method) / [CI safeguards](#ci-safeguards) /
-[Limits](#limits) / [Release history](#release-history)
+[Limits](#limits) / [Measurement data](#measurement-data)
 
 <a name="results"></a>
 <a name="the-measured-result"></a>
@@ -34,10 +34,10 @@ OpenSSL implementation code are excluded from these percentages. Each platform
 has its own denominator. Unmapped headers remain explicit; they are not counted
 as covered, nor assigned guessed executable lines.
 
-The [November 10 snapshot](releases/0.1.0-2026-11-10.json) records exact module and
+The [November 10 snapshot](measurements/2026-11-10.json) records exact module and
 per-header counts, uncovered conditions, headers without mappings, toolchains
 and production-header hashes for both measurements. Earlier snapshots are
-listed in the [release history](#release-history).
+listed in the [measurement archive](#measurement-data).
 
 <a name="by-module"></a>
 
@@ -133,7 +133,7 @@ uninstantiated code. The data snapshot preserves them for review.
 
 Instrumented builds are for qualification. Performance measurements use their
 own builds. Reproduction commands, report layout and technical details live in
-[Release qualification](../../../tests/qualification/README.md).
+[Coverage tooling](../../../tests/qualification/README.md).
 
 <a name="ci-safeguards"></a>
 <a name="what-ci-requires"></a>
@@ -163,10 +163,8 @@ gate. CI does not silently regenerate or lower the
 [Windows](../../../tests/qualification/baselines/windows.json) floors.
 
 The [workflow](../../../.github/workflows/ci.yml) archives HTML/JSON, source hashes,
-tool versions and execution logs. Existing check names remain stable; two new
-coverage checks also gate release creation. Repository rules must require those
-new checks separately after their first remote run. These are configured
-safeguards, not a claim that a new remote workflow has already passed.
+tool versions and execution logs. These are configured safeguards; local
+measurements and remote workflow results have separate provenance.
 
 <a name="limits"></a>
 <a name="what-these-figures-cannot-establish"></a>
@@ -176,29 +174,19 @@ safeguards, not a claim that a new remote workflow has already passed.
 
 Coverage shows execution, not that every assertion is sufficient or every
 schedule is safe. Uncovered outcomes remain in common ownership/error handling,
-native TCP cleanup/scheduling and TLS error paths. Exhaustive allocation-failure
-sweeps, native/TLS stateful fuzzing and filesystem/cache operation fuzzing remain
-work identified by the [security audit](../../../tests/security-audit.md).
+native TCP cleanup/scheduling and TLS error paths.
 
 Passing sanitizers and finite campaigns does not prove absence of races,
 corruption or vulnerabilities. This reference records the evidence and its
 scope; it is not a security certification.
 
-<a name="release-history"></a>
-<a name="keep-the-reference-current"></a>
+<a name="measurement-data"></a>
 
-## Keep the reference current
+## Measurement data
 
 
 | Source version | Measurement date | Evidence status | Archived data |
 | --- | --- | --- | --- |
-| **0.1.0 refresh** | **2026-11-10** | Local Release coverage gates passed on both platforms | [November 10 snapshot](releases/0.1.0-2026-11-10.json) |
-| **0.1.0 refresh** | **Linux: 2026-11-05; Windows: 2026-11-04** | Local coverage gates passed on Linux; historical Windows coverage retained | [Updated snapshot](releases/0.1.0-2026-11-05.json) |
-| **0.1.0 initial** | **2026-11-04** | Initial local Release qualification | [Initial snapshot](releases/0.1.0.json) |
-
-For each release, measure the final source with the documented toolchains,
-review the uncovered locations and record the CI/artifact provenance. Add a new
-versioned data snapshot, update this report and the README's quality card from
-the same results, and retain older snapshots in the history table. Review any
-change to regression floors separately; publishing results must not lower them
-automatically. Keep local and remote validation statuses explicit.
+| **0.1.0 refresh** | **2026-11-10** | Local Release coverage gates passed on both platforms | [November 10 snapshot](measurements/2026-11-10.json) |
+| **0.1.0 refresh** | **Linux: 2026-11-05; Windows: 2026-11-04** | Local coverage gates passed on Linux; historical Windows coverage retained | [Updated snapshot](measurements/2026-11-05.json) |
+| **0.1.0 initial** | **2026-11-04** | Initial local Release qualification | [Initial snapshot](measurements/2026-11-04.json) |

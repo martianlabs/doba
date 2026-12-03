@@ -20,11 +20,9 @@ configurations, not custom integrations in general.
 
 The [coverage report](coverage.md) contains historical Linux and Windows
 measurements, denominators, module breakdowns and reproducibility information.
-These snapshots do not assert current-checkout totals or a published release tag.
+Each snapshot belongs to its measured checkout.
 
 For current evidence, run the [qualification tooling](../../../tests/qualification/README.md).
-The [project roadmap](../project/roadmap.md) tracks outstanding implementation
-and release decisions.
 
 ## Verify your integration
 

@@ -41,6 +41,7 @@
 #include "tcpip_client.h"
 #include "test_helper.h"
 #include "wait_count.h"
+#include "../../../../helpers/tool_response.h"
 
 namespace {
 // /////////////////////////////////////////////////////////////////////////////
@@ -85,7 +86,10 @@ struct plain_peer {
   // +=========================================================================+
   // | [>] drained                                                  ( public ) |
   // +-------------------------------------------------------------------------+
-  bool drained() { return socket.wait_for_close(5s); }
+  bool drained() {
+    const auto extra = socket.receive_until_close(1, 5s);
+    return extra && extra->empty() && socket.error() != "timeout";
+  }
 };
 
 // /////////////////////////////////////////////////////////////////////////////
@@ -123,32 +127,19 @@ struct cycle_state {
 // /////////////////////////////////////////////////////////////////////////////
 template <typename Peer>
 std::string receive_body(Peer& client, std::size_t capacity) {
-  std::string head;
-  while (!head.ends_with("\r\n\r\n")) {
-    require(head.size() < 16384, "resilience response head exceeded limit");
-    auto byte = client.receive(1);
-    require(byte.has_value(), "resilience response head missing");
-    head += *byte;
-  }
-  require(head.starts_with("HTTP/1.1 200 OK\r\n"),
-          "resilience status was not 200");
-  const auto field = head.find("\r\nContent-Length: ");
-  require(field != std::string::npos, "resilience response has no length");
-  const auto start = field + sizeof("\r\nContent-Length: ") - 1;
-  const auto end = head.find("\r\n", start);
-  std::size_t length = 0;
-  const auto parsed =
-      std::from_chars(head.data() + start, head.data() + end, length);
-  require(parsed.ec == std::errc{} && parsed.ptr == head.data() + end &&
-              length <= 65536,
-          "resilience response length invalid");
-  std::string result;
-  while (result.size() < length) {
-    auto part = client.receive((std::min)(capacity, length - result.size()));
-    require(part.has_value() && !part->empty(), "resilience body truncated");
-    result += *part;
-  }
-  return result;
+  struct stream {
+    Peer& peer;
+    std::size_t capacity;
+    std::string receive(std::size_t count) {
+      auto bytes = peer.receive((std::min)(count, capacity));
+      require(bytes.has_value(), "resilience response truncated");
+      return *bytes;
+    }
+  } input{client, capacity};
+  const auto reply = tests::tools::response(input, true);
+  require(reply.status == 200, "resilience status was not 200");
+  require(reply.body.size() <= 65536, "resilience body exceeded fixture limit");
+  return reply.body;
 }
 
 // /////////////////////////////////////////////////////////////////////////////

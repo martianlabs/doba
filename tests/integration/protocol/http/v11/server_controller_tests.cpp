@@ -22,6 +22,8 @@
 // implied. See the License for the specific language governing
 // permissions and limitations under the License.
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <memory>
 #include <stdexcept>
@@ -92,32 +94,38 @@ DOBA_TEST("HTTP controller state supports concurrent requests and failures") {
   http_server<> value({.ip = "127.0.0.1", .port = std::to_string(port)});
   value.add_controller<socket_controller>("/a");
   value.start();
-  std::atomic<unsigned int> total{0};
+  std::array<std::string, 4> observed;
   {
     std::vector<std::jthread> clients;
     for (unsigned int i = 0; i < 4; i++) {
-      clients.emplace_back([&]() {
+      clients.emplace_back([&, i]() {
         tcpip_client connection;
         if (!connection.connect(port) ||
             !connection.send_all("GET /a/count HTTP/1.1\r\nHost: a\r\n\r\n")) {
           return;
         }
         auto result = receive_http_response(connection);
-        if (result) total += static_cast<unsigned int>(std::stoi(result->body));
+        if (result && result->status == "HTTP/1.1 200 OK")
+          observed[i] = result->body;
       });
     }
   }
-  DOBA_EXPECT_EQUAL(total.load(), 10);
+  std::sort(observed.begin(), observed.end());
+  DOBA_EXPECT((observed == std::array<std::string, 4>{"1", "2", "3", "4"}));
   DOBA_EXPECT(client.connect(port));
   DOBA_EXPECT(client.send_all("GET /a/fail HTTP/1.1\r\nHost: a\r\n\r\n"));
   const auto error = receive_http_response(client);
   DOBA_EXPECT(error.has_value());
   DOBA_EXPECT_EQUAL(error->status, "HTTP/1.1 500 Internal Server Error");
+  const auto closed = client.receive_until_close(256);
+  DOBA_EXPECT(closed.has_value());
+  DOBA_EXPECT(closed->empty());
   client.close();
   DOBA_EXPECT(client.connect(port));
   DOBA_EXPECT(client.send_all("GET /a/count HTTP/1.1\r\nHost: a\r\n\r\n"));
   const auto next = receive_http_response(client);
   DOBA_EXPECT(next.has_value());
+  DOBA_EXPECT_EQUAL(next->status, "HTTP/1.1 200 OK");
   DOBA_EXPECT_EQUAL(next->body, "5");
   value.stop();
 }

@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "http_server.h"
+#include "../../../../helpers/tool_response.h"
 #include "test_helper.h"
 
 namespace {
@@ -38,21 +39,23 @@ struct trace {
   std::vector<int>& events;
   int id;
   template <typename Next>
-  void operator()(const request&, response&, Next next) const {
+  void operator()(const request&, response& res, Next next) const {
     events.push_back(id);
     next();
     events.push_back(-id);
+    res.set_header("X-Trace-" + std::to_string(id), "after");
   }
 };
 struct async_trace {
   std::vector<int>& events;
   int id;
   template <typename Next>
-  common::task<> operator()(const request&, response&, Next next) const {
+  common::task<> operator()(const request&, response& res, Next next) const {
     events.push_back(id);
     co_await common::yield();
     co_await next();
     events.push_back(-id);
+    res.set_header("X-Trace-" + std::to_string(id), "after");
   }
 };
 struct stop {
@@ -76,11 +79,13 @@ struct twice {
   }
 };
 struct recover {
+  int& caught;
   template <typename Next>
   common::task<> operator()(const request&, response& res, Next next) const {
     try {
       co_await next();
     } catch (const std::runtime_error&) {
+      ++caught;
       res.ok_200().set_body("recovered");
     }
   }
@@ -89,6 +94,25 @@ struct twice_async {
   template <typename Next>
   common::task<> operator()(const request&, response&, Next next) const {
     co_await next();
+    co_await next();
+  }
+};
+
+struct policy_steps {
+  unsigned& entered;
+  unsigned& steps;
+  bool& released;
+  template <typename Next>
+  common::task<> operator()(const request&, response&, Next next) const {
+    ++entered;
+    for (unsigned i = 0; i < 4; ++i) {
+      ++steps;
+      co_await common::yield();
+    }
+    while (!released) {
+      ++steps;
+      co_await common::yield();
+    }
     co_await next();
   }
 };
@@ -101,7 +125,11 @@ std::string run_request(Router& routes, std::string_view bytes,
                          std::unique_ptr<common::reader> source) {
     wire.append(head);
     wire.append(body);
-    if (source) source->read_all(wire);
+    if (source) {
+      source->read_all(wire);
+      tests::tools::require(source->eof() && !source->failed(),
+                            "Middleware response reader did not complete");
+    }
   });
   server.set_on_close([] {});
   auto pending = server.on_bytes_received(bytes);
@@ -109,7 +137,29 @@ std::string run_request(Router& routes, std::string_view bytes,
                   (pending.turn_requested || pending.turn_after_output_drained);
        ++i)
     pending = server.on_processing_turn(true);
+  tests::tools::require(!pending.turn_requested &&
+                            !pending.turn_after_output_drained,
+                        "Middleware fixture exceeded processing-turn bound");
   return wire;
+}
+
+struct wire_stream {
+  std::string_view remaining;
+  std::string receive(std::size_t count) {
+    const auto piece = remaining.substr(0, count);
+    remaining.remove_prefix(piece.size());
+    return std::string(piece);
+  }
+};
+tests::tools::wire_response expect_wire(std::string_view wire, int status,
+                                      std::optional<std::string_view> body = {}) {
+  wire_stream stream{wire};
+  auto parsed = tests::tools::response(stream, true);
+  tests::tools::require(parsed.status == status, "Wrong middleware response status");
+  if (body)
+    tests::tools::require(parsed.body == *body, "Wrong middleware response body");
+  tests::tools::require(stream.remaining.empty(), "Extra middleware response bytes");
+  return parsed;
 }
 constexpr auto get = "GET /x/42 HTTP/1.1\r\nHost: a\r\n\r\n";
 struct controller {
@@ -117,7 +167,7 @@ struct controller {
   template <typename Routes>
   void register_routes(Routes& routes) {
     routes.add("GET", "/x/:id", &controller::handle,
-               middleware_chain{trace{events, 2}});
+               middleware_chain{trace{events, 3}, trace{events, 4}});
   }
   void handle(const request&, response& res, int id) {
     events.push_back(id);
@@ -128,51 +178,56 @@ struct controller {
 
 DOBA_TEST("static global and route middleware wrap typed controller handlers") {
   std::vector<int> events;
-  using chain = middleware_chain<trace>;
-  router<request, response, chain> routes(chain{trace{events, 1}});
+  using chain = middleware_chain<trace, trace>;
+  router<request, response, chain> routes(chain{trace{events, 1}, trace{events, 2}});
   routes.add_controller<controller>(events);
   const auto wire = run_request(routes, get);
-  DOBA_EXPECT(wire.find("200 OK") != std::string::npos);
-  DOBA_EXPECT(events == (std::vector<int>{1, 2, 42, -2, -1}));
+  const auto parsed = expect_wire(wire, 200);
+  for (const auto name : {"x-trace-1", "x-trace-2", "x-trace-3", "x-trace-4"}) {
+    DOBA_EXPECT(parsed.headers.contains(name));
+    DOBA_EXPECT_EQUAL(parsed.headers.at(name), "after");
+  }
+  DOBA_EXPECT(events == (std::vector<int>{1, 2, 3, 4, 42, -4, -3, -2, -1}));
 }
 
 DOBA_TEST("middleware short circuit skips authentication and the handler") {
   router<request, response> routes;
   int calls = 0;
+  std::vector<int> events;
   routes.add(
       "GET", "/x/:id", [&calls](const request&, response&, int) { ++calls; },
-      middleware_chain{stop{}},
+      middleware_chain{trace{events, 1}, stop{}, trace{events, 2}},
       [&calls](const request&) {
         ++calls;
         return auth::authentication_result{};
       });
-  DOBA_EXPECT(run_request(routes, get).find("403 Forbidden") !=
-              std::string::npos);
+  expect_wire(run_request(routes, get), 403);
+  DOBA_EXPECT(events == (std::vector<int>{1, -1}));
   DOBA_EXPECT_EQUAL(calls, 0);
 }
 
 DOBA_TEST("asynchronous short circuit does not start the downstream handler") {
   int calls = 0;
+  std::vector<int> events;
   router<request, response> routes;
   routes.add(
       "GET", "/x/42", [&calls](const request&, response&) { ++calls; },
-      middleware_chain{stop_async{}});
-  DOBA_EXPECT(run_request(routes, get).find("403 Forbidden") !=
-              std::string::npos);
+      middleware_chain{async_trace{events, 1}, stop_async{},
+                       async_trace{events, 2}});
+  expect_wire(run_request(routes, get), 403);
+  DOBA_EXPECT(events == (std::vector<int>{1, -1}));
   DOBA_EXPECT_EQUAL(calls, 0);
 }
 
 DOBA_TEST("global middleware wraps missing and method rejected routes") {
   std::vector<int> events;
-  router<request, response, middleware_chain<trace>> routes(
-      middleware_chain{trace{events, 1}});
+  router<request, response, middleware_chain<trace, trace>> routes(
+      middleware_chain{trace{events, 1}, trace{events, 2}});
   routes.add("POST", "/x/42",
              [](const request&, response& res) { res.ok_200(); });
-  DOBA_EXPECT(run_request(routes, get).find("405 Method Not Allowed") !=
-              std::string::npos);
-  DOBA_EXPECT(run_request(routes, "GET /missing HTTP/1.1\r\nHost: a\r\n\r\n")
-                  .find("404 Not Found") != std::string::npos);
-  DOBA_EXPECT(events == (std::vector<int>{1, -1, 1, -1}));
+  expect_wire(run_request(routes, get), 405);
+  expect_wire(run_request(routes, "GET /missing HTTP/1.1\r\nHost: a\r\n\r\n"), 404);
+  DOBA_EXPECT(events == (std::vector<int>{1, 2, -2, -1, 1, 2, -2, -1}));
 }
 
 DOBA_TEST("continuations reject double execution without invoking twice") {
@@ -185,8 +240,7 @@ DOBA_TEST("continuations reject double execution without invoking twice") {
         res.ok_200();
       },
       middleware_chain{twice{}});
-  DOBA_EXPECT(run_request(routes, get).find("500 Internal Server Error") !=
-              std::string::npos);
+  expect_wire(run_request(routes, get), 500);
   DOBA_EXPECT_EQUAL(calls, 1);
 }
 
@@ -194,8 +248,8 @@ DOBA_TEST(
     "async global and route chains preserve suspension and parameter "
     "lifetime") {
   std::vector<int> events;
-  router<request, response, middleware_chain<async_trace>> routes(
-      middleware_chain{async_trace{events, 1}});
+  router<request, response, middleware_chain<async_trace, async_trace>> routes(
+      middleware_chain{async_trace{events, 1}, async_trace{events, 2}});
   routes.add(
       "GET", "/x/:id",
       [&events](const request&, response& res, int id) -> common::task<> {
@@ -203,11 +257,14 @@ DOBA_TEST(
         events.push_back(id);
         res.ok_200().set_body(id);
       },
-      middleware_chain{async_trace{events, 2}});
+      middleware_chain{async_trace{events, 3}, async_trace{events, 4}});
   const auto wire = run_request(routes, get);
-  DOBA_EXPECT(wire.find("200 OK") != std::string::npos);
-  DOBA_EXPECT(wire.ends_with("42"));
-  DOBA_EXPECT(events == (std::vector<int>{1, 2, 42, -2, -1}));
+  const auto parsed = expect_wire(wire, 200, "42");
+  for (const auto name : {"x-trace-1", "x-trace-2", "x-trace-3", "x-trace-4"}) {
+    DOBA_EXPECT(parsed.headers.contains(name));
+    DOBA_EXPECT_EQUAL(parsed.headers.at(name), "after");
+  }
+  DOBA_EXPECT(events == (std::vector<int>{1, 2, 3, 4, 42, -4, -3, -2, -1}));
 }
 
 DOBA_TEST("an async chain can wrap a synchronous handler") {
@@ -219,9 +276,9 @@ DOBA_TEST("an async chain can wrap a synchronous handler") {
         events.push_back(id);
         res.ok_200();
       },
-      middleware_chain{async_trace{events, 1}});
-  DOBA_EXPECT(run_request(routes, get).find("200 OK") != std::string::npos);
-  DOBA_EXPECT(events == (std::vector<int>{1, 42, -1}));
+      middleware_chain{async_trace{events, 1}, async_trace{events, 2}});
+  expect_wire(run_request(routes, get), 200);
+  DOBA_EXPECT(events == (std::vector<int>{1, 2, 42, -2, -1}));
 }
 
 DOBA_TEST("route middleware observes authentication rejection exactly once") {
@@ -230,27 +287,31 @@ DOBA_TEST("route middleware observes authentication rejection exactly once") {
   routes.add(
       "GET", "/x/42",
       [&events](const request&, response&) { events.push_back(99); },
-      middleware_chain{trace{events, 1}},
+      middleware_chain{trace{events, 1}, trace{events, 2}},
       [&events](const request&) {
-        events.push_back(2);
+        events.push_back(5);
         return auth::authentication_result{
             auth::authentication_status::kForbidden, {}};
       });
-  DOBA_EXPECT(run_request(routes, get).find("403 Forbidden") !=
-              std::string::npos);
-  DOBA_EXPECT(events == (std::vector<int>{1, 2, -1}));
+  expect_wire(run_request(routes, get), 403);
+  DOBA_EXPECT(events == (std::vector<int>{1, 2, 5, -2, -1}));
 }
 
 DOBA_TEST("async middleware catches downstream exceptions after suspension") {
+  int caught = 0;
+  int calls = 0;
   router<request, response> routes;
   routes.add(
       "GET", "/x/*",
-      [](const request&, response&) -> common::task<> {
+      [&](const request&, response&) -> common::task<> {
         co_await common::yield();
+        ++calls;
         throw std::runtime_error("handler");
       },
-      middleware_chain{recover{}});
-  DOBA_EXPECT(run_request(routes, get).ends_with("recovered"));
+      middleware_chain{recover{caught}});
+  expect_wire(run_request(routes, get), 200, "recovered");
+  DOBA_EXPECT_EQUAL(caught, 1);
+  DOBA_EXPECT_EQUAL(calls, 1);
 }
 
 DOBA_TEST("async continuations reject a second call after suspension") {
@@ -264,31 +325,80 @@ DOBA_TEST("async continuations reject a second call after suspension") {
         res.ok_200();
       },
       middleware_chain{twice_async{}});
-  DOBA_EXPECT(run_request(routes, get).find("500 Internal Server Error") !=
-              std::string::npos);
+  expect_wire(run_request(routes, get), 500);
   DOBA_EXPECT_EQUAL(calls, 1);
 }
 
 DOBA_TEST(
     "middleware suspension respects pending limits and processing turns") {
-  std::vector<int> events;
-  router<request, response, middleware_chain<async_trace>> routes(
-      middleware_chain{async_trace{events, 1}});
-  routes.add("GET", "/x/42", [](const request&, response& res) {
-    res.ok_200().set_body("done");
-  });
-  policies configuration;
-  configuration.max_pending_requests = 2;
-  configuration.max_task_steps_per_turn = 2;
+  constexpr unsigned requests = 6;
   std::string pipeline;
-  for (int i = 0; i < 6; ++i) pipeline += get;
-  const auto wire = run_request(routes, pipeline, configuration);
-  std::size_t count = 0;
-  for (auto at = wire.find("200 OK"); at != std::string::npos;
-       at = wire.find("200 OK", at + 1))
-    ++count;
-  DOBA_EXPECT_EQUAL(count, 6u);
-  DOBA_EXPECT_EQUAL(events.size(), 12u);
+  for (unsigned id = 0; id < requests; ++id)
+    pipeline += "GET /x/" + std::to_string(id) + " HTTP/1.1\r\nHost: a\r\n\r\n";
+  for (const bool check_admission : {true, false}) {
+    for (const std::size_t limit : {1U, 2U, 3U}) {
+      unsigned entered = 0, steps = 0, handled = 0;
+      bool released = !check_admission;
+      using chain = middleware_chain<policy_steps>;
+      router<request, response, chain> routes(
+          chain{policy_steps{entered, steps, released}});
+      routes.add("GET", "/x/:id", [&](const request&, response& res, int id) {
+        ++handled;
+        res.ok_200().set_body(id);
+      });
+      policies configuration;
+      configuration.max_pending_requests = check_admission ? limit : requests;
+      configuration.max_task_steps_per_turn = check_admission ? 64 : limit;
+      engine<request, response, decltype(routes)> server(configuration, routes);
+      std::string wire;
+      unsigned closes = 0;
+      server.set_on_send([&](std::string_view head, std::string_view body,
+                             std::unique_ptr<common::reader> source) {
+        wire.append(head).append(body);
+        if (source) {
+          source->read_all(wire);
+          tests::tools::require(source->eof() && !source->failed(),
+                                "Policy response reader did not complete");
+        }
+      });
+      server.set_on_close([&] { ++closes; });
+      auto pending = server.on_bytes_received(pipeline);
+      if (check_admission) {
+        DOBA_EXPECT_EQUAL(entered, limit);
+        DOBA_EXPECT_EQUAL(handled, 0u);
+        DOBA_EXPECT(wire.empty());
+        for (unsigned turn = 0; turn < 3; ++turn) {
+          pending = server.on_processing_turn(true);
+          DOBA_EXPECT_EQUAL(entered, limit);
+          DOBA_EXPECT_EQUAL(handled, 0u);
+          DOBA_EXPECT(wire.empty());
+        }
+        released = true;
+      } else {
+        DOBA_EXPECT(steps <= limit);
+      }
+      for (unsigned turn = 0; turn < 256 &&
+              (pending.turn_requested || pending.turn_after_output_drained); ++turn) {
+        const auto before = steps;
+        pending = server.on_processing_turn(true);
+        if (!check_admission) DOBA_EXPECT(steps - before <= limit);
+      }
+      DOBA_EXPECT_EQUAL(entered, requests);
+      DOBA_EXPECT_EQUAL(handled, requests);
+      DOBA_EXPECT_EQUAL(closes, 0u);
+      DOBA_EXPECT(!pending.turn_requested);
+      DOBA_EXPECT(!pending.turn_at);
+      DOBA_EXPECT(!pending.turn_after_output_drained);
+      if (!check_admission) DOBA_EXPECT_EQUAL(steps, requests * 4);
+      wire_stream stream{wire};
+      for (unsigned id = 0; id < requests; ++id) {
+        const auto parsed = tests::tools::response(stream, true);
+        DOBA_EXPECT_EQUAL(parsed.status, 200);
+        DOBA_EXPECT_EQUAL(parsed.body, std::to_string(id));
+      }
+      DOBA_EXPECT(stream.remaining.empty());
+    }
+  }
 }
 
 DOBA_TEST(
@@ -302,17 +412,18 @@ DOBA_TEST(
         co_await common::yield();
         res.ok_200().set_body(name);
       },
-      middleware_chain{async_trace{events, 1}});
+      middleware_chain{async_trace{events, 1}, async_trace{events, 2}});
   routes.add(
       "GET", "/own/:name",
       [](const request&, response& res, std::string name) -> common::task<> {
         co_await common::yield();
         res.ok_200().set_body(name);
       },
-      middleware_chain{async_trace{events, 1}});
+      middleware_chain{async_trace{events, 1}, async_trace{events, 2}});
   for (const auto& path : {"/borrow/example", "/own/example"}) {
     const auto wire = run_request(
         routes, std::string("GET ") + path + " HTTP/1.1\r\nHost: a\r\n\r\n");
-    DOBA_EXPECT(wire.ends_with("example"));
+    expect_wire(wire, 200, "example");
   }
+  DOBA_EXPECT(events == (std::vector<int>{1, 2, -2, -1, 1, 2, -2, -1}));
 }

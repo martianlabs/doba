@@ -24,6 +24,7 @@
 
 #include <functional>
 #include <memory>
+#include <initializer_list>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -34,6 +35,7 @@
 #include "protocol/http/common/auth/bearer.h"
 #include "protocol/processing_result.h"
 #include "test_helper.h"
+#include "../../../../helpers/tool_response.h"
 
 #ifdef DOBA_ENABLE_TLS
 #include "https_server.h"
@@ -71,6 +73,8 @@ struct observation {
   std::string bytes;
   std::string request;
   int configuration{0};
+  int engines{0}, received{0};
+  std::size_t body_limit{0};
 } observed;
 
 // /////////////////////////////////////////////////////////////////////////////
@@ -247,7 +251,10 @@ struct custom_engine {
   using policies_type = http::policies;
 
   template <typename ROty>
-  custom_engine(const policies_type&, const ROty&) {}
+  custom_engine(const policies_type& limits, const ROty&) {
+    ++observed.engines;
+    observed.body_limit = limits.max_request_body_size;
+  }
   // +=========================================================================+
   // | [>] set_on_send                                              ( public ) |
   // +-------------------------------------------------------------------------+
@@ -259,7 +266,12 @@ struct custom_engine {
   // +=========================================================================+
   // | [>] on_bytes_received                                        ( public ) |
   // +-------------------------------------------------------------------------+
-  processing_result on_bytes_received(std::string_view) { return {}; }
+  processing_result on_bytes_received(std::string_view bytes) {
+    if (bytes != "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+      throw std::runtime_error("Custom engine received different input");
+    ++observed.received;
+    return {};
+  }
   // +=========================================================================+
   // | [>] on_processing_turn                                       ( public ) |
   // +-------------------------------------------------------------------------+
@@ -461,6 +473,30 @@ struct controller {
   // +-------------------------------------------------------------------------+
   int& calls_;
 };
+
+struct wire_stream {
+  std::string_view remaining;
+  std::string receive(std::size_t count) {
+    const auto piece = remaining.substr(0, count);
+    remaining.remove_prefix(piece.size());
+    return std::string(piece);
+  }
+};
+// Parse independently of doba's serializer and consume the complete pipeline.
+void expect_responses(
+    std::string_view wire,
+    std::initializer_list<std::pair<int, std::string_view>> expected) {
+  wire_stream stream{wire};
+  for (const auto& [status, body] : expected) {
+    const auto reply = martianlabs::doba::tests::tools::response(stream);
+    martianlabs::doba::tests::tools::require(
+        reply.status == status && reply.body == body,
+        "Wrong engine response status or body");
+  }
+  martianlabs::doba::tests::tools::require(
+      stream.remaining.empty(), "Unexpected trailing engine response bytes");
+}
+
 }  // namespace
 
 // +===========================================================================+
@@ -471,10 +507,13 @@ DOBA_TEST("HTTP server accepts a custom engine") {
   http_server<http::request, http::response,
               router<http::request, http::response>, custom_engine,
               fake_transport>
-      value(std::make_unique<int>(5));
+      value(std::make_unique<int>(5), {.max_request_body_size = 2});
   value.start();
   DOBA_EXPECT_EQUAL(observed.starts, 1);
   DOBA_EXPECT_EQUAL(observed.configuration, 5);
+  DOBA_EXPECT_EQUAL(observed.engines, 2);
+  DOBA_EXPECT_EQUAL(observed.received, 2);
+  DOBA_EXPECT_EQUAL(observed.body_limit, 2U);
   value.stop();
   DOBA_EXPECT_EQUAL(observed.stops, 1);
 }
@@ -498,7 +537,7 @@ DOBA_TEST("server shares its router between engines") {
     DOBA_EXPECT_EQUAL(calls, 2);
     DOBA_EXPECT_EQUAL(observed.configuration, 3);
     DOBA_EXPECT(observed.bytes.find("\r\n\r\n1HTTP/1.1") != std::string::npos);
-    DOBA_EXPECT(observed.bytes.ends_with("\r\n\r\n2"));
+    expect_responses(observed.bytes, {{200, "1"}, {200, "2"}});
     bool rejected = false;
     try {
       value.add_route(
@@ -525,6 +564,8 @@ DOBA_TEST("server shares its router between engines") {
     DOBA_EXPECT_EQUAL(calls, 4);
   }
   DOBA_EXPECT_EQUAL(observed.stops, 2);
+
+  expect_responses(observed.bytes, {{200, "1"}, {200, "2"}, {200, "3"}, {200, "4"}});
 }
 
 // +===========================================================================+
@@ -554,6 +595,9 @@ DOBA_TEST("server recovers from startup failure") {
   DOBA_EXPECT(observed.bytes.ends_with("\r\n\r\nready"));
   value.stop();
   DOBA_EXPECT_EQUAL(observed.stops, 1);
+
+  DOBA_EXPECT_EQUAL(observed.starts, 1);
+  expect_responses(observed.bytes, {{200, "ready"}, {200, "ready"}});
 }
 
 // +===========================================================================+
@@ -592,16 +636,17 @@ DOBA_TEST("engine factories preserve policies and independence") {
   const std::string complete = partial + "host\r\n\r\n";
   second.on_bytes_received(complete);
   DOBA_EXPECT(bytes[0].empty());
-  DOBA_EXPECT(bytes[1].ends_with("\r\n\r\nfirst"));
+  expect_responses(bytes[1], {{200, "first"}});
   DOBA_EXPECT_EQUAL(calls, 1);
   first.on_bytes_received(std::string_view(complete).substr(partial.size()));
   DOBA_EXPECT_EQUAL(calls, 2);
+  expect_responses(bytes[0], {{200, "first"}});
   const std::string rejected =
       "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n\r\n";
   for (int i = 0; i < 2; i++) {
     bytes[i].clear();
     engines[i]->on_bytes_received(rejected);
-    DOBA_EXPECT(bytes[i].starts_with("HTTP/1.1 413 "));
+    expect_responses(bytes[i], {{413, "Invalid request content!"}});
     DOBA_EXPECT_EQUAL(closed[i], 1);
   }
   DOBA_EXPECT_EQUAL(calls, 2);
@@ -619,7 +664,7 @@ DOBA_TEST("server forwards engine policies to every connection") {
               router<http::request, http::response>,
               http::engine<http::request, http::response>, fake_transport>
       value(std::make_unique<int>(7), {.max_request_body_size = 1});
-  value.add_route("GET", "/", [&](const http::request&, http::response& res) {
+  value.add_route("POST", "/", [&](const http::request&, http::response& res) {
     calls++;
     res.ok_200();
   });
@@ -632,6 +677,16 @@ DOBA_TEST("server forwards engine policies to every connection") {
   DOBA_EXPECT(second != std::string::npos);
   value.stop();
   DOBA_EXPECT_EQUAL(observed.stops, 1);
+
+  expect_responses(observed.bytes, {{413, "Invalid request content!"}, {413, "Invalid request content!"}});
+  observed.bytes.clear();
+  observed.request = "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1\r\n\r\nx";
+  value.start();
+  DOBA_EXPECT_EQUAL(calls, 2);
+  expect_responses(observed.bytes, {{200, ""}, {200, ""}});
+  value.stop();
+  DOBA_EXPECT_EQUAL(observed.stops, 2);
+
 }
 
 DOBA_TEST("server owns and selects authentication providers across engines") {
@@ -662,4 +717,8 @@ DOBA_TEST("server owns and selects authentication providers across engines") {
   value.start();
   DOBA_EXPECT_EQUAL(checks, 4);
   value.stop();
+
+  expect_responses(observed.bytes, {{200, ""}, {200, ""}, {200, ""}, {200, ""}});
+  DOBA_EXPECT_EQUAL(observed.starts, 2);
+  DOBA_EXPECT_EQUAL(observed.stops, 2);
 }

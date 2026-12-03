@@ -50,7 +50,7 @@ export async function check(destination=output,{repository=true}={}) {
   for(const page of manifest.pages)if(!index.some(record=>record.url===page.url&&record.title===page.title))issues.push(`Page missing from search: ${page.source}`);
   if(repository){
     const oldPaths=['guide','reference','benchmarks','coverage'].map(part=>path.join(docs,part));
-    oldPaths.push(path.join(root,'resources','docs'),path.join(docs,'BACKLOG.md'));
+    oldPaths.push(path.join(root,'resources','docs'));
     for(const oldPath of oldPaths)try{await fs.access(oldPath);issues.push(`Superseded path still exists: ${slash(path.relative(root,oldPath))}`);}catch{}
     const markdown=(await walk(root)).filter(file=>file.endsWith('.md'));
     for(const file of markdown){const text=await fs.readFile(file,'utf8');if(/resources\/docs\//.test(text)||/docs\/(?:guide|reference|benchmarks|coverage)\//.test(text))issues.push(`Superseded documentation link: ${slash(path.relative(root,file))}`);}

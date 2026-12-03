@@ -50,25 +50,33 @@ struct borrowed_middleware {
     co_await next();
   }
 };
+#ifndef DOBA_COMPILE_ALLOW
+#define DOBA_COMPILE_ALLOW 0
+#endif
 void check() {
   auto sync = [](const request&, response&) {};
   auto async = [](const request&, response&) -> common::task<> { co_return; };
 #if DOBA_COMPILE_CASE == 1
   router<request, response> routes;
-  routes.add("GET", "/", async, middleware_chain{sync_middleware{}});
+  using component = std::conditional_t<DOBA_COMPILE_ALLOW, async_middleware, sync_middleware>;
+  routes.add("GET", "/", async, middleware_chain{component{}});
 #elif DOBA_COMPILE_CASE == 2
-  router<request, response, middleware_chain<sync_middleware> > routes;
+  using component = std::conditional_t<DOBA_COMPILE_ALLOW, async_middleware, sync_middleware>;
+  router<request, response, middleware_chain<component>> routes;
   routes.add("GET", "/", async);
 #elif DOBA_COMPILE_CASE == 3
   router<request, response> routes;
+  using component = std::conditional_t<DOBA_COMPILE_ALLOW, async_middleware, sync_middleware>;
   routes.add("GET", "/", sync,
-             middleware_chain{sync_middleware{}, async_middleware{}});
+             middleware_chain{component{}, async_middleware{}});
 #elif DOBA_COMPILE_CASE == 4
   router<request, response> routes;
-  routes.add("GET", "/", sync, middleware_chain{invalid_middleware{}});
+  using component = std::conditional_t<DOBA_COMPILE_ALLOW, sync_middleware, invalid_middleware>;
+  routes.add("GET", "/", sync, middleware_chain{component{}});
 #elif DOBA_COMPILE_CASE == 5
   router<request, response> routes;
-  routes.add("GET", "/", sync, middleware_chain{borrowed_middleware{}});
+  using component = std::conditional_t<DOBA_COMPILE_ALLOW, async_middleware, borrowed_middleware>;
+  routes.add("GET", "/", sync, middleware_chain{component{}});
 #else
   router<request, response> routes;
   routes.add("GET", "/sync", sync, middleware_chain{sync_middleware{}});

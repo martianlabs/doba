@@ -51,6 +51,12 @@
   });
   const menu=document.querySelector('.menu-toggle');
   const sidebar=document.querySelector('.sidebar');
+  const currentPage=sidebar?.querySelector('.documentation-tree a[aria-current="page"]');
+  if(currentPage&&!sidebar.querySelector('[aria-label="Learning path"]')){
+    const visible=sidebar.getBoundingClientRect();
+    const selected=currentPage.getBoundingClientRect();
+    if(selected.bottom>visible.bottom||selected.top<visible.top)sidebar.scrollTop+=selected.top-visible.top-sidebar.clientHeight/3;
+  }
   if(menu&&!sidebar)menu.hidden=true;
   menu?.addEventListener('click',()=>{const expanded=menu.getAttribute('aria-expanded')==='true';menu.setAttribute('aria-expanded',String(!expanded));sidebar?.classList.toggle('is-open',!expanded);});
   for(const button of document.querySelectorAll('.copy-code'))button.addEventListener('click',async()=>{

@@ -194,10 +194,32 @@ DOBA_TEST("router preserves precedence across execution models") {
   });
   value.add("POST", "/items/:id",
             [](const request&, router_value_response&, int) {});
-  DOBA_EXPECT(value.match("GET", "/items/42").handler != nullptr);
-  DOBA_EXPECT(value.match("GET", "/items/7").async_parametrized_handler !=
-              nullptr);
-  DOBA_EXPECT(value.match("GET", "/items/name").handler != nullptr);
+
+  request req;
+  router_value_response res;
+  auto selected = value.match("GET", "/items/42");
+  DOBA_EXPECT(selected.handler != nullptr);
+  DOBA_EXPECT(selected.parametrized_handler == nullptr);
+  DOBA_EXPECT(selected.async_handler == nullptr);
+  DOBA_EXPECT(selected.async_parametrized_handler == nullptr);
+  (*selected.handler)(req, res);
+  DOBA_EXPECT_EQUAL(res.value, "static");
+  selected = value.match("GET", "/items/7");
+  DOBA_EXPECT(selected.async_parametrized_handler != nullptr);
+  DOBA_EXPECT(selected.handler == nullptr);
+  DOBA_EXPECT(selected.parametrized_handler == nullptr);
+  DOBA_EXPECT(selected.async_handler == nullptr);
+  std::shared_ptr<void> parameters;
+  task_execution work(selected.async_parametrized_handler->invoke(
+      req, res, "/items/7", parameters));
+  DOBA_EXPECT(work.resume());
+  DOBA_EXPECT(work.done());
+  DOBA_EXPECT(!work.error());
+  DOBA_EXPECT_EQUAL(res.value, "7");
+  selected = value.match("GET", "/items/name");
+  DOBA_EXPECT(selected.handler != nullptr);
+  (*selected.handler)(req, res);
+  DOBA_EXPECT_EQUAL(res.value, "wildcard");
   DOBA_EXPECT_EQUAL(value.allowed_methods("/items/7"), "GET, POST");
 }
 
@@ -213,7 +235,6 @@ DOBA_TEST("router type is neither copyable nor movable") {
       !std::is_move_constructible_v<router<request, router_value_response>>);
   static_assert(
       !std::is_move_assignable_v<router<request, router_value_response>>);
-  DOBA_EXPECT(true);
 }
 
 // +===========================================================================+
@@ -231,6 +252,7 @@ DOBA_TEST("match returns handler without executing it") {
   auto match = value.match("GET", "/items");
   DOBA_EXPECT(static_cast<bool>(match));
   DOBA_EXPECT(!invoked);
+  DOBA_EXPECT(match.handler != nullptr);
   request req;
   router_value_response res;
   match.handler->operator()(req, res);
@@ -274,7 +296,9 @@ DOBA_TEST("wildcard routes match their prefix") {
   DOBA_EXPECT(!invoked);
   request req;
   router_value_response res;
-  value.match("GET", "/assets/a").handler->operator()(req, res);
+  const auto selected = value.match("GET", "/assets/a");
+  DOBA_EXPECT(selected.handler != nullptr);
+  (*selected.handler)(req, res);
   DOBA_EXPECT(invoked);
   DOBA_EXPECT_EQUAL(res.value, "wildcard");
   DOBA_EXPECT(!static_cast<bool>(value.match("GET", "/assets")));
@@ -348,12 +372,15 @@ DOBA_TEST("route precedence ends with wildcard routes") {
   request req;
   router_value_response res;
   auto match = value.match("GET", "/items/42");
+  DOBA_EXPECT(match.handler != nullptr);
   match.handler->operator()(req, res);
   DOBA_EXPECT_EQUAL(res.value, "static");
   match = value.match("GET", "/items/7");
+  DOBA_EXPECT(match.parametrized_handler != nullptr);
   match.parametrized_handler->invoke(req, res, "/items/7");
   DOBA_EXPECT_EQUAL(res.value, "parametrized");
   match = value.match("GET", "/items/name");
+  DOBA_EXPECT(match.handler != nullptr);
   match.handler->operator()(req, res);
   DOBA_EXPECT_EQUAL(res.value, "wildcard");
 }
@@ -374,9 +401,11 @@ DOBA_TEST("parametrized routes preserve typed registration order") {
   request req;
   router_value_response res;
   auto integer = value.match("GET", "/items/42");
+  DOBA_EXPECT(integer.parametrized_handler != nullptr);
   integer.parametrized_handler->invoke(req, res, "/items/42");
   DOBA_EXPECT_EQUAL(res.value, "integer");
   auto text = value.match("GET", "/items/value");
+  DOBA_EXPECT(text.parametrized_handler != nullptr);
   text.parametrized_handler->invoke(req, res, "/items/value");
   DOBA_EXPECT_EQUAL(res.value, "text");
 }
@@ -410,6 +439,16 @@ DOBA_TEST("parametrized routes validate pattern and handler shape") {
     threw = true;
   }
   DOBA_EXPECT(threw);
+
+  value.add("GET", "/items/:id",
+            [](const request&, router_value_response& res, int id) {
+              res.value = std::to_string(id);
+            });
+  const auto selected = value.match("GET", "/items/17");
+  DOBA_EXPECT(selected.parametrized_handler != nullptr);
+  router_value_response res;
+  selected.parametrized_handler->invoke(request{}, res, "/items/17");
+  DOBA_EXPECT_EQUAL(res.value, "17");
 }
 
 // +===========================================================================+
@@ -446,6 +485,15 @@ DOBA_TEST("wildcard routes validate pattern and handler shape") {
     threw = true;
   }
   DOBA_EXPECT(threw);
+
+  value.add("GET", "/items/*", [](const request&, router_value_response& res) {
+    res.value = "valid wildcard";
+  });
+  const auto selected = value.match("GET", "/items/example");
+  DOBA_EXPECT(selected.handler != nullptr);
+  router_value_response res;
+  (*selected.handler)(request{}, res);
+  DOBA_EXPECT_EQUAL(res.value, "valid wildcard");
 }
 
 // +===========================================================================+
@@ -459,14 +507,20 @@ DOBA_TEST("match preserves first handler") {
   value.add("GET", "/resource", [](const request&, router_value_response& res) {
     res.value = "second";
   });
-  value.add("POST", "/resource", [](const request&, router_value_response&) {});
+  value.add("POST", "/resource", [](const request&, router_value_response& res) {
+    res.value = "post";
+  });
   auto get = value.match("GET", "/resource");
   auto post = value.match("POST", "/resource");
   request req;
   router_value_response res;
+  DOBA_EXPECT(get.handler != nullptr);
   get.handler->operator()(req, res);
   DOBA_EXPECT_EQUAL(res.value, "first");
   DOBA_EXPECT(static_cast<bool>(post));
+  DOBA_EXPECT(post.handler != nullptr);
+  (*post.handler)(req, res);
+  DOBA_EXPECT_EQUAL(res.value, "post");
   DOBA_EXPECT_EQUAL(value.allowed_methods("/resource"), "GET, POST");
   DOBA_EXPECT(value.allowed_methods("/missing").empty());
 }
@@ -516,9 +570,11 @@ DOBA_TEST("noexcept handlers register and execute") {
   request req;
   router_value_response res;
   const auto sync = value.match("GET", "/sync");
+  DOBA_EXPECT(sync.handler != nullptr);
   sync.handler->operator()(req, res);
   DOBA_EXPECT_EQUAL(res.value, "sync");
   const auto mutable_sync = value.match("GET", "/mutable/42");
+  DOBA_EXPECT(mutable_sync.parametrized_handler != nullptr);
   mutable_sync.parametrized_handler->invoke(req, res, "/mutable/42");
   DOBA_EXPECT_EQUAL(res.value, "42");
 }
@@ -657,9 +713,12 @@ struct failing_controller {
   // +=========================================================================+
   // | [>] CONSTRUCTORs/DESTRUCTORs                                 ( public ) |
   // +-------------------------------------------------------------------------+
-  explicit failing_controller(int mode) : mode_(mode) {
+  explicit failing_controller(int mode, int& alive)
+      : mode_(mode), alive_(alive) {
     if (mode == 0) throw std::runtime_error("constructor");
+    alive_++;
   }
+  ~failing_controller() { alive_--; }
   // +=========================================================================+
   // | [>] register_routes                                          ( public ) |
   // +-------------------------------------------------------------------------+
@@ -686,6 +745,7 @@ struct failing_controller {
   // | [>] ATTRIBUTEs                                               ( public ) |
   // +-------------------------------------------------------------------------+
   int mode_;
+  int& alive_;
 };
 
 // /////////////////////////////////////////////////////////////////////////////
@@ -710,7 +770,7 @@ struct staged_controller {
   // +=========================================================================+
   // | [>] get                                                      ( public ) |
   // +-------------------------------------------------------------------------+
-  void get(const request&, router_value_response&) {}
+  void get(const request&, router_value_response& res) { res.value = "staged"; }
 };
 
 // /////////////////////////////////////////////////////////////////////////////
@@ -748,16 +808,23 @@ DOBA_TEST("controllers share one instance per registration") {
     DOBA_EXPECT_EQUAL(alive, 2);
     auto count = value.match("GET", "/a/count");
     router_value_response res;
+    DOBA_EXPECT(count.handler != nullptr);
     count.handler->operator()({}, res);
     DOBA_EXPECT_EQUAL(res.value, "1");
+    DOBA_EXPECT(count.handler != nullptr);
     count.handler->operator()({}, res);
     DOBA_EXPECT_EQUAL(res.value, "2");
     auto typed = value.match("GET", "/a/value/40");
+    DOBA_EXPECT(typed.parametrized_handler != nullptr);
     typed.parametrized_handler->invoke({}, res, "/a/value/40");
     DOBA_EXPECT_EQUAL(res.value, "42");
-    value.match("GET", "/b/count").handler->operator()({}, res);
+    const auto other = value.match("GET", "/b/count");
+    DOBA_EXPECT(other.handler != nullptr);
+    (*other.handler)({}, res);
     DOBA_EXPECT_EQUAL(res.value, "1");
-    value.match("GET", "/a/wild/x").handler->operator()({}, res);
+    const auto wildcard = value.match("GET", "/a/wild/x");
+    DOBA_EXPECT(wildcard.handler != nullptr);
+    (*wildcard.handler)({}, res);
     DOBA_EXPECT_EQUAL(res.value, "/a");
   }
   DOBA_EXPECT_EQUAL(alive, 0);
@@ -787,7 +854,11 @@ DOBA_TEST("controller routes are staged before registration") {
   bool detached = false;
   value.add_controller<staged_controller>(value, detached);
   DOBA_EXPECT(detached);
-  DOBA_EXPECT(value.match("GET", "/staged").handler);
+  const auto selected = value.match("GET", "/staged");
+  DOBA_EXPECT(selected.handler != nullptr);
+  router_value_response res;
+  (*selected.handler)(request{}, res);
+  DOBA_EXPECT_EQUAL(res.value, "staged");
 }
 
 // +===========================================================================+
@@ -805,46 +876,106 @@ DOBA_TEST("controller registration rolls back every route category") {
   value.add("GET", "/old/*", [](const request&, router_value_response& res) {
     res.value = "wild";
   });
+  int alive = 0;
   for (int mode : {0, 1, 2}) {
     bool threw = false;
     try {
-      value.add_controller<failing_controller>(mode);
-    } catch (const std::exception&) {
-      threw = true;
+      value.add_controller<failing_controller>(mode, alive);
+    } catch (const std::invalid_argument&) {
+      threw = mode != 0;
+    } catch (const std::runtime_error& error) {
+      threw = mode == 0 && std::string_view(error.what()) == "constructor";
     }
     DOBA_EXPECT(threw);
+    DOBA_EXPECT_EQUAL(alive, 0);
     DOBA_EXPECT(!value.match("GET", "/new"));
     DOBA_EXPECT(!value.match("POST", "/new"));
     DOBA_EXPECT(!value.match("GET", "/new/42"));
     DOBA_EXPECT(!value.match("POST", "/new/x"));
     DOBA_EXPECT_EQUAL(value.allowed_methods("/new/42"), "");
     router_value_response res;
-    value.match("GET", "/old").handler->operator()({}, res);
+    const auto fixed = value.match("GET", "/old");
+    DOBA_EXPECT(fixed.handler != nullptr);
+    (*fixed.handler)({}, res);
     DOBA_EXPECT_EQUAL(res.value, "old");
-    DOBA_EXPECT(value.match("GET", "/old/42").parametrized_handler);
-    DOBA_EXPECT(value.match("GET", "/old/x").handler);
+    const auto typed = value.match("GET", "/old/42");
+    DOBA_EXPECT(typed.parametrized_handler != nullptr);
+    typed.parametrized_handler->invoke({}, res, "/old/42");
+    DOBA_EXPECT_EQUAL(res.value, "typed");
+    const auto wildcard = value.match("GET", "/old/x");
+    DOBA_EXPECT(wildcard.handler != nullptr);
+    (*wildcard.handler)({}, res);
+    DOBA_EXPECT_EQUAL(res.value, "wild");
+    DOBA_EXPECT_EQUAL(value.allowed_methods("/old/42"), "GET");
   }
 }
 
 DOBA_TEST("router associates authentication with selected route only") {
   namespace auth = martianlabs::doba::protocol::http::auth;
   router<request, router_value_response> routes;
-  int checks = 0;
+  int wildcard_checks = 0;
+  int parameter_checks = 0;
+  int static_checks = 0;
+  request req{17};
+  const request* seen = nullptr;
   routes.add(
       "GET", "/items/*", [](const request&, router_value_response&) {},
-      [&](const request&) -> auth::authentication_result {
-        checks++;
+      [&](const request& supplied) -> auth::authentication_result {
+        wildcard_checks++;
+        seen = &supplied;
         return {auth::authentication_status::kUnauthenticated, "Custom"};
       });
   routes.add("GET", "/items/public",
              [](const request&, router_value_response&) {});
+  routes.add(
+      "GET", "/items/:id",
+      [](const request&, router_value_response&, int) -> task<void> { co_return; },
+      [&](const request& supplied) -> auth::authentication_result {
+        parameter_checks++;
+        seen = &supplied;
+        return {auth::authentication_status::kForbidden, "Typed"};
+      });
+  routes.add(
+      "GET", "/items/private", [](const request&, router_value_response&) {},
+      [&](const request& supplied) -> auth::authentication_result {
+        static_checks++;
+        seen = &supplied;
+        return {auth::authentication_status::kAccepted, {}};
+      });
   const auto selected = routes.match("GET", "/items/public");
-  DOBA_EXPECT(static_cast<bool>(selected));
+  DOBA_EXPECT(selected.handler != nullptr);
   DOBA_EXPECT(selected.authenticate && !*selected.authenticate);
-  const auto wildcard = routes.match("GET", "/items/private");
+  const auto wildcard = routes.match("GET", "/items/unknown");
+  DOBA_EXPECT(wildcard.handler != nullptr);
   DOBA_EXPECT(wildcard.authenticate && *wildcard.authenticate);
-  DOBA_EXPECT_EQUAL(checks, 0);
-  DOBA_EXPECT((*wildcard.authenticate)(request{}).status ==
-              auth::authentication_status::kUnauthenticated);
-  DOBA_EXPECT_EQUAL(checks, 1);
+  const auto parameter = routes.match("GET", "/items/7");
+  DOBA_EXPECT(parameter.async_parametrized_handler != nullptr);
+  DOBA_EXPECT(parameter.authenticate && *parameter.authenticate);
+  const auto fixed = routes.match("GET", "/items/private");
+  DOBA_EXPECT(fixed.handler != nullptr);
+  DOBA_EXPECT(fixed.authenticate && *fixed.authenticate);
+  const auto missing = routes.match("POST", "/items/7");
+  DOBA_EXPECT(!static_cast<bool>(missing));
+  DOBA_EXPECT(missing.authenticate == nullptr);
+  DOBA_EXPECT_EQUAL(wildcard_checks + parameter_checks + static_checks, 0);
+  const auto wildcard_result = (*wildcard.authenticate)(req);
+  DOBA_EXPECT(wildcard_result.status == auth::authentication_status::kUnauthenticated);
+  DOBA_EXPECT_EQUAL(wildcard_result.challenge, "Custom");
+  DOBA_EXPECT(seen == &req);
+  DOBA_EXPECT_EQUAL(wildcard_checks, 1);
+  DOBA_EXPECT_EQUAL(parameter_checks + static_checks, 0);
+  const auto parameter_result = (*parameter.authenticate)(req);
+  DOBA_EXPECT(parameter_result.status == auth::authentication_status::kForbidden);
+  DOBA_EXPECT_EQUAL(parameter_result.challenge, "Typed");
+  DOBA_EXPECT(seen == &req);
+  DOBA_EXPECT_EQUAL(parameter_checks, 1);
+  DOBA_EXPECT_EQUAL(wildcard_checks, 1);
+  DOBA_EXPECT_EQUAL(static_checks, 0);
+  const auto fixed_result = (*fixed.authenticate)(req);
+  DOBA_EXPECT(fixed_result.status == auth::authentication_status::kAccepted);
+  DOBA_EXPECT(fixed_result.challenge.empty());
+  DOBA_EXPECT(seen == &req);
+  DOBA_EXPECT_EQUAL(static_checks, 1);
+  DOBA_EXPECT_EQUAL(parameter_checks, 1);
+  DOBA_EXPECT_EQUAL(wildcard_checks, 1);
 }

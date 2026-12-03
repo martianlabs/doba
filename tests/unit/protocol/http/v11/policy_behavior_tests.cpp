@@ -9,6 +9,7 @@
 #include <string_view>
 
 #include "engine_probe.h"
+#include "../../../../helpers/tool_response.h"
 #include "test_helper.h"
 
 namespace {
@@ -16,8 +17,16 @@ using namespace martianlabs::doba;
 using probe = tests::unit::engine_probe;
 using policies = probe::policies;
 
+struct wire_stream {
+  std::string_view remaining;
+  std::string receive(std::size_t count) {
+    const auto part = remaining.substr(0, count);
+    remaining.remove_prefix(part.size());
+    return std::string(part);
+  }
+};
 void check_request(policies limits, const std::string& wire, bool accepted,
-                   std::string_view rejection = "HTTP/1.1 400 ") {
+                   int rejection = 400) {
   for (const std::size_t fragment : {std::size_t{1}, wire.size() + 128}) {
     probe::router routes;
     unsigned calls = 0, successors = 0;
@@ -39,11 +48,21 @@ void check_request(policies limits, const std::string& wire, bool accepted,
     DOBA_EXPECT_EQUAL(successors, accepted ? 1U : 0U);
     DOBA_EXPECT_EQUAL(current.closes, accepted ? 0 : 1);
     DOBA_EXPECT_EQUAL(current.outputs.size(), accepted ? 2U : 1U);
+    wire_stream stream{current.wire};
+    const auto first = tests::tools::response(stream, true);
     if (accepted) {
-      DOBA_EXPECT(current.outputs[0].ends_with("\r\n\r\naccepted"));
-      DOBA_EXPECT(current.outputs[1].ends_with("\r\n\r\nsentinel"));
+      DOBA_EXPECT_EQUAL(first.status, 200);
+      DOBA_EXPECT_EQUAL(first.body, "accepted");
+      const auto next = tests::tools::response(stream, true);
+      DOBA_EXPECT_EQUAL(next.status, 200);
+      DOBA_EXPECT_EQUAL(next.body, "sentinel");
+      DOBA_EXPECT(stream.remaining.empty());
+      DOBA_EXPECT(!current.needs.turn_requested);
+      DOBA_EXPECT(!current.needs.turn_at);
+      DOBA_EXPECT(!current.needs.turn_after_output_drained);
     } else {
-      DOBA_EXPECT(current.outputs[0].starts_with(rejection));
+      DOBA_EXPECT_EQUAL(first.status, rejection);
+      DOBA_EXPECT(stream.remaining.empty());
       const auto output = current.wire;
       current.turn();
       current.receive(probe::get("/sentinel"));
@@ -95,12 +114,12 @@ DOBA_TEST("body policies enforce raw and chunked boundaries before dispatch") {
       check_request(
           limits,
           post("Content-Length: " + std::to_string(size) + "\r\n", body),
-          !maximum || size <= maximum, "HTTP/1.1 413 ");
+          !maximum || size <= maximum, 413);
       std::string chunks;
       for (std::size_t i = 0; i < size; ++i) chunks += "1\r\nx\r\n";
       check_request(
           limits, post("Transfer-Encoding: chunked\r\n", chunks + "0\r\n\r\n"),
-          !maximum || size <= maximum, "HTTP/1.1 413 ");
+          !maximum || size <= maximum, 413);
     }
   }
 }
@@ -132,29 +151,31 @@ DOBA_TEST("transfer coding policy counts lists and repeated fields equally") {
         }
         headers += "chunked\r\n";
         check_request(limits, post(headers, "0\r\n\r\n"),
-                      !maximum || count <= maximum, "HTTP/1.1 501 ");
+                      !maximum || count <= maximum, 501);
       }
     }
   }
 }
 
 DOBA_TEST("feature switches reject offers without blocking ordinary requests") {
-  for (const bool enabled : {false, true}) {
-    policies limits;
-    limits.allow_chunked = enabled;
-    limits.allow_upgrade = enabled;
-    check_request(limits, post("Content-Length: 1\r\n", "x"), true);
-    check_request(limits,
-                  post("Transfer-Encoding: chunked\r\n", "1\r\nx\r\n0\r\n\r\n"),
-                  enabled, "HTTP/1.1 501 ");
-    check_request(limits, post("Connection: upgrade\r\nUpgrade: websocket\r\n"),
-                  enabled, "HTTP/1.1 501 ");
+  for (const bool chunked : {false, true}) {
+    for (const bool upgrade : {false, true}) {
+      policies limits;
+      limits.allow_chunked = chunked;
+      limits.allow_upgrade = upgrade;
+      check_request(limits, post("Content-Length: 1\r\n", "x"), true);
+      check_request(limits,
+                    post("Transfer-Encoding: chunked\r\n", "1\r\nx\r\n0\r\n\r\n"),
+                    chunked, 501);
+      check_request(limits, post("Connection: upgrade\r\nUpgrade: websocket\r\n"),
+                    upgrade, 501);
+    }
   }
 }
 
 DOBA_TEST("query policy counts pairs rather than empty separators") {
   for (const std::size_t maximum : {0U, 1U, 3U}) {
-    for (const std::size_t count : {1U, 2U, 3U, 4U}) {
+    for (const std::size_t count : {0U, 1U, 2U, 3U, 4U}) {
       policies limits;
       limits.max_query_parameters = maximum;
       std::string wire = "POST /?&&";
@@ -192,7 +213,7 @@ DOBA_TEST("deferred input budget accumulates fragments and is reusable") {
         [&](const probe::request&, probe::response& res) -> common::task<> {
           ++calls;
           co_await common::yield();
-          res.ok_200().set_body("ok");
+          res.ok_200().set_header("Date", "fixed").set_body("ok");
         });
     const auto wire = probe::get("/");
     policies limits;
@@ -216,6 +237,13 @@ DOBA_TEST("deferred input budget accumulates fragments and is reusable") {
       current.turn();
       DOBA_EXPECT_EQUAL(current.outputs.size(), (cycle + 1) * 2);
       DOBA_EXPECT_EQUAL(current.closes, 0);
+      std::string expected;
+      for (unsigned reply = 0; reply < (cycle + 1) * 2; ++reply)
+        expected += "HTTP/1.1 200 OK\r\nDate: fixed\r\nContent-Length: 2\r\n\r\nok";
+      DOBA_EXPECT_EQUAL(current.wire, expected);
+      DOBA_EXPECT(!current.needs.turn_requested);
+      DOBA_EXPECT(!current.needs.turn_at);
+      DOBA_EXPECT(!current.needs.turn_after_output_drained);
     }
   }
 }
@@ -225,7 +253,9 @@ DOBA_TEST(
   for (const std::size_t threshold : {0U, 1U, 8U}) {
     for (const std::size_t size : {0U, 1U, 7U, 8U, 9U}) {
       probe::router routes;
-      const std::string body(size, '\0');
+      std::string body;
+      for (std::size_t i = 0; i < size; ++i)
+        body.push_back(static_cast<char>((i * 37) & 0xff));
       routes.add("GET", "/", [&](const probe::request&, probe::response& res) {
         res.ok_200().set_body(body);
       });
@@ -235,7 +265,11 @@ DOBA_TEST(
       current.receive(probe::get("/"));
       DOBA_EXPECT_EQUAL(current.outputs.size(), 1U);
       DOBA_EXPECT_EQUAL(current.sources, size > threshold ? 1 : 0);
-      DOBA_EXPECT(current.wire.ends_with("\r\n\r\n" + body));
+      wire_stream stream{current.wire};
+      const auto parsed = tests::tools::response(stream, true);
+      DOBA_EXPECT_EQUAL(parsed.status, 200);
+      DOBA_EXPECT_EQUAL(parsed.body, body);
+      DOBA_EXPECT(stream.remaining.empty());
       DOBA_EXPECT_EQUAL(current.closes, 0);
     }
   }
@@ -291,10 +325,11 @@ DOBA_TEST("HTTP policies keep bounded work and ordered output when combined") {
     for (const std::size_t budget : {1U, 3U}) {
       for (const std::size_t threshold : {0U, 8U, 1024U}) {
         probe::router routes;
-        unsigned steps = 0;
+        unsigned steps = 0, started = 0;
         routes.add("GET", "/:id",
                    [&](const probe::request&, probe::response& res,
                        int id) -> common::task<> {
+                     ++started;
                      for (unsigned i = 0; i < 3; ++i) {
                        ++steps;
                        co_await common::yield();
@@ -318,6 +353,8 @@ DOBA_TEST("HTTP policies keep bounded work and ordered output when combined") {
         }
         current.receive(batch);
         DOBA_EXPECT(steps <= budget);
+        DOBA_EXPECT(current.outputs.size() <= started);
+        DOBA_EXPECT(started - current.outputs.size() + (current.held ? 1u : 0u) <= window);
         for (unsigned turn = 0;
              turn < 512 && (current.needs.turn_requested ||
                             current.needs.turn_after_output_drained);
@@ -325,15 +362,21 @@ DOBA_TEST("HTTP policies keep bounded work and ordered output when combined") {
           auto before = steps;
           current.turn(false);
           DOBA_EXPECT(steps - before <= budget);
+          DOBA_EXPECT(current.outputs.size() <= started);
+          DOBA_EXPECT(started - current.outputs.size() + (current.held ? 1u : 0u) <= window);
           before = steps;
           current.drain();
           DOBA_EXPECT(steps - before <= budget);
+          DOBA_EXPECT(current.outputs.size() <= started);
+          DOBA_EXPECT(started - current.outputs.size() + (current.held ? 1u : 0u) <= window);
         }
+        DOBA_EXPECT_EQUAL(started, requests);
         DOBA_EXPECT_EQUAL(steps, requests * 4);
         DOBA_EXPECT_EQUAL(current.outputs.size(), requests);
         DOBA_EXPECT_EQUAL(current.closes, 0);
         DOBA_EXPECT(!current.held);
         DOBA_EXPECT(!current.needs.turn_requested);
+        DOBA_EXPECT(!current.needs.turn_at);
         DOBA_EXPECT(!current.needs.turn_after_output_drained);
         std::string expected;
         for (unsigned i = 0; i < requests; ++i) {

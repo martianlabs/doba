@@ -76,21 +76,36 @@ DOBA_TEST("ready task interests survive repeated RX and serialized turns") {
   DOBA_EXPECT_EQUAL(steps, 3);
   DOBA_EXPECT(!current.needs.turn_requested);
   DOBA_EXPECT_EQUAL(current.outputs.size(), 1U);
+  DOBA_EXPECT(current.wire.starts_with("HTTP/1.1 200 OK\r\n"));
+  DOBA_EXPECT(current.wire.ends_with("\r\n\r\ndone"));
+  DOBA_EXPECT(!current.needs.turn_at);
+  DOBA_EXPECT(!current.needs.turn_after_output_drained);
+  const auto complete = current.wire;
+  current.turn();
+  current.receive({});
+  DOBA_EXPECT_EQUAL(steps, 3);
+  DOBA_EXPECT_EQUAL(current.wire, complete);
 }
 
 DOBA_TEST("full in-flight window does not spin for unadmitted raw input") {
   router routes;
-  routes.add("GET", "/", [](const request&, response&) -> task<> {
+  int started = 0;
+  routes.add("GET", "/", [&](const request&, response&) -> task<> {
+    ++started;
     co_await sleep_for(1h);
   });
   policies limits;
   limits.max_pending_requests = 1;
   probe current(routes, limits);
   current.receive(probe::get("/") + probe::get("/"));
+  DOBA_EXPECT_EQUAL(started, 1);
+  DOBA_EXPECT(current.outputs.empty());
   DOBA_EXPECT(!current.needs.turn_requested);
   DOBA_EXPECT(current.needs.turn_at.has_value());
   const auto due = current.needs.turn_at;
   current.turn();
+  DOBA_EXPECT_EQUAL(started, 1);
+  DOBA_EXPECT(current.outputs.empty());
   DOBA_EXPECT(!current.needs.turn_requested);
   DOBA_EXPECT_EQUAL(current.needs.turn_at, due);
 }

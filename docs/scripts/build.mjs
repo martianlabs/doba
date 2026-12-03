@@ -9,6 +9,7 @@ import {docs, root, content, output, slash, escape, slug, route, normalizeBase, 
 import {sourceRevision,assertReleaseSource,inputInventory,readSnippet,sha256,normalizedInput} from './source.mjs';
 import {sealArtifact} from './artifact.mjs';
 import {tutorialSetup} from './tutorials.mjs';
+import {navigationTree,renderSidebar} from './navigation.mjs';
 
 export async function build({base = '/', destination = output, release = false} = {}) {
   base = normalizeBase(base);
@@ -42,6 +43,7 @@ export async function build({base = '/', destination = output, release = false} 
   }
   const byFile = new Map(pages.map(page => [page.file,page]));
   const bySource = new Map(pages.map(page => [page.source,page]));
+  const tree=navigationTree(pages);
   const pathPages=new Set();
   for(const track of site.learningPaths)for(const [source] of track.steps){
     if(!bySource.has(source)||pathPages.has(source))throw new Error('Invalid learning path step: '+source);
@@ -111,29 +113,8 @@ export async function build({base = '/', destination = output, release = false} 
   md.renderer.rules.table_open = () => '<div class="table-scroll"><table>\n';
   md.renderer.rules.table_close = () => '</table></div>\n';
 
-  const nav = page => [['Learn by doing',['Overview','Start here','Tutorials']],['Understand the pieces',['Protocols','Transports','Extend']],['Look something up',['API reference','Performance & quality']]].map(([group,labels])=>`<div class="sidebar-label nav-group">${group}</div>${site.navigation.filter(([label])=>labels.includes(label)).map(([label,source]) => `<a href="${url(source)}"${page.section===label?' aria-current="page"':''}>${escape(label)}</a>`).join('')}`).join('');
-  const pageLink = (page, current) => `<a href="${page.url}"${page===current?' aria-current="page"':''}>${escape(page.title)}</a>`;
   function sidebar(page) {
-    let local='';
-    const journey = site.journeys[page.section];
-    if (journey) local=`<div class="sidebar-label">In this section</div>${journey.map(source => pageLink(bySource.get(source),page)).join('')}`;
-    if (page.section==='API reference') {
-      for (const [prefix,label] of [['reference/','Core'],['reference/protocol/','Protocol contracts'],['reference/protocol/http/common/','HTTP utilities'],['reference/protocol/http/v11/','HTTP/1.1 engine'],['reference/transport/','Transports'],['reference/common/','Common utilities'],['reference/network/','Platform internals']]) {
-        const group=pages.filter(item => path.posix.dirname(item.source) + '/'===prefix && item.source!=='reference/index.md');
-        if(group.length) local+=`<details${group.includes(page)?' open':''}><summary>${label}</summary>${group.map(item=>pageLink(item,page)).join('')}</details>`;
-      }
-      const deep=pages.filter(item=>item.section==='API reference'&&item.source.split('/').length>5);
-      local+=`<details${deep.includes(page)?' open':''}><summary>Headers &amp; body primitives</summary>${deep.map(item=>pageLink(item,page)).join('')}</details>`;
-    }
-    if(page.section==='Tutorials'&&!page.learningPath){
-      const examples=pages.filter(item=>item.section==='Tutorials');
-      for(const [part,label] of [['protocol','Custom protocols'],['transport','Custom transports'],['http','HTTP/1.1'],['common','Common utilities']]){
-        const group=examples.filter(item=>item.source.startsWith('examples/'+part+'/'));
-        local+=`<details${group.includes(page)?' open':''}><summary>${label}</summary>${group.map(item=>pageLink(item,page)).join('')}</details>`;
-      }
-    }
-    if(page.learningPath)local=`<div class="sidebar-label">${escape(page.learningPath.label)}</div><ol class="path-steps">${page.learningPath.steps.map(([source,label])=>`<li><a href="${url(source)}"${source===page.source?' aria-current="step"':''}>${escape(label)}</a></li>`).join('')}</ol><a href="${url('learn/index.md')}">Choose another path</a>`;
-    return `<aside class="sidebar" id="docs-navigation" aria-label="Documentation navigation">${local?`<nav class="local-nav" aria-label="${page.learningPath?'Learning path':escape(page.section)+' pages'}">${local}</nav>`:''}<div class="sidebar-label">Explore doba</div><nav>${nav(page)}</nav><div class="sidebar-bottom"><a href="${url('project/roadmap.md')}">Project roadmap</a><a href="${site.repository}">Source on GitHub</a><span>C++20 / Linux + Windows</span></div></aside>`;
+    return renderSidebar(tree,page,{url,repository:site.repository});
   }
   function header(page) {
     return `<a class="skip-link" href="#main">Skip to content</a><header class="site-header"><a class="brand" href="${base}" aria-label="doba documentation home">doba<span>.</span><small>MARTIAN LABS / DOCS</small></a><nav class="header-links" aria-label="Main navigation"><a href="${url('learn/index.md')}"${page.section==='Start here'?' aria-current="page"':''}>Start here</a><a href="${url('examples/index.md')}"${page.section==='Tutorials'?' aria-current="page"':''}>Tutorials</a><a href="${url('reference/index.md')}"${page.section==='API reference'?' aria-current="page"':''}>API reference</a></nav><button class="search-trigger" type="button" aria-haspopup="dialog" aria-controls="search-dialog"><span>Search docs</span><kbd>Ctrl K</kbd></button><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="docs-navigation">Menu</button></header>`;

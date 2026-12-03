@@ -19,6 +19,20 @@ test('Orbit builds a complete, reachable site and preserves source examples',asy
   const home=await fs.readFile(path.join(destination,'index.html'),'utf8');
   assert.match(home,/Your protocol/);assert.match(home,/Your transport/);
   assert.match(home,/Bring your own/);
+  const expectedSources=new Set(pages.map(page=>page.source));
+  for(const source of ['learn/getting-started.md','extend/protocols.md','reference/protocol/http/v11/engine.md','performance/coverage.md']){
+    const html=await fs.readFile(path.join(destination,route(source),'index.html'),'utf8');
+    const tree=html.match(/<nav class="documentation-tree"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+    assert.ok(tree,'Every article must offer the complete documentation tree');
+    const links=[...tree.matchAll(/data-doc-page="([^"]+)"/g)].map(match=>match[1]);
+    assert.equal(links.length,new Set(links).size,'A page belongs in one sidebar group');
+    assert.deepEqual(new Set(links),expectedSources,'Every guide, example and reference must be reachable directly from the sidebar');
+    assert.ok(tree.includes(`data-doc-page="${source}" aria-current="page"`));
+    assert.match(tree,/<details open data-active="true">/,'The current branch opens automatically');
+    assert.doesNotMatch(html,/Project roadmap|Release target|Next release work|release-history/);
+  }
+  assert.ok(!pages.some(page=>page.source.startsWith('project/')));
+  await assert.rejects(fs.access(path.join(destination,'project','roadmap','index.html')));
   for(const track of site.learningPaths){
     const hub=await fs.readFile(path.join(root,'docs/content/learn/index.md'),'utf8');
     let last=-1;

@@ -878,3 +878,560 @@ cases pending. Globally, 1015 cases are assessed and 373 remain pending: 978
 adequate, four weak, four incomplete and 29 compile/API assessments. All 1,406
 declarations reconcile with both native inventories. `A24` and `A63` stay open.
 Static-file integration is next; stage 4 and the global audit remain open.
+
+**Static-file TCP integration: assessed; stage-4 manual coverage complete.** The
+last seven cases now have adequate assessments for their selected scenarios.
+Five findings are closed through six isolated named-case comparisons:
+
+- `A75`: conditional and range requests were sequential despite the pipeline
+  claim. The 304 and literal 206/length/Content-Range reply are now requested in
+  one client write and consumed in order.
+- `A76`: normal static responses and concurrent completion counters omitted
+  status. Exact 200 statuses now accompany payload/metadata checks. An abandoned
+  client must first receive a valid download head, so its request has started.
+- `A77`: repeated invalidation cleared only before client batches. In each of
+  three rounds, eight valid download heads now precede clear while clients wait
+  at a release gate. The entry disappears, an explicitly retained representation
+  keeps its bytes/tag, and eight persistent clients complete twenty exact replies
+  each. This uses the current cache namespace to arrange a white-box fixture.
+- `A78`: blocked-loader bypass could pass with caching entirely disabled. After
+  releasing/joining the blocker, a normal request must produce a strong ETag and
+  a resident entry, in addition to the earlier one-worker bypass replies.
+- `A79`: shutdown happened after every download had completed. A separate
+  started, unread download now observes bounded EOF/reset after stop. Any queued
+  bytes must form a correct payload prefix; stop is allowed to interrupt it.
+
+The seven-reader invalidation/disconnect case also uses explicit gates and a
+retained representation before releasing readers. Varied binary payloads replace
+uniform data in the concurrent scenarios. Scope guards release waiting clients
+before joining them on failed assertions.
+
+Five forced copied-header faults cover six distinct named cases. Every original
+case exits 0 and its revised counterpart exits 1 with an assertion. This does
+not establish full original-suite survival or actual production defects. In
+particular, bodies may already be queued by the OS when their heads arrive;
+these tests do not prove userspace reader pinning or every invalidation race.
+Fixture removal does not measure native-handle release.
+
+The whole doba_integration_tests group passes on Linux GCC and Windows MSVC
+with strict warnings. All seven scoped TCP cases pass Clang ASan/UBSan. Temporary
+builds, copied faults, original sources and logs stay outside the repo under
+`doba-test-audit-20261202-stage4-integration-static`. Production and shared
+receive helpers are unchanged; prior evidence remains available.
+
+All 846 current stage-4 test cases now have explicit manual assessments and none
+await classification. This completes manual coverage, including the recorded
+weak/incomplete assessments; it does not certify every scenario or close `A24`
+and `A63`, which remain assigned to stage 10. Global quality closure stays open.
+
+Globally, 1022 cases are assessed and 366 remain pending: 985 adequate, four weak,
+four incomplete and 29 compile/API assessments. All 1,406 declarations reconcile
+with both native inventories. Stage 5, routing/middleware/authentication, is next.
+
+**Stage 5: Basic/Bearer provider contracts assessed.** All thirteen provider
+cases now have explicit adequate assessments for their selected scenarios.
+Eleven are newly assessed; two earlier Bearer assessments were rechecked, with
+their original reviews and evidence retained in the register.
+
+Five test-observation findings are closed through eight isolated controls:
+
+- `A80`: CR/LF-only realm fixtures missed the printable-ASCII upper boundary.
+  Both providers now exercise every single-byte realm, verify escaped challenge
+  text and overwrite the source string to check that the realm was copied.
+- `A81`: rejected Basic credentials could skip the validator, and missing/wrong
+  Bearer credentials could call it unnecessarily. Per-input call counts now
+  distinguish these paths; rejected valid credentials also preserve arguments.
+- `A82`: the Basic octet case covered only `0xff`. Fixed standard Base64 vectors
+  now exercise every password byte, checking controls are rejected before the
+  callback and accepted octets reach it unchanged. Expected vectors were
+  generated independently with Python's standard-library Base64 encoder.
+- `A83`: the malformed Bearer samples missed alphabet violations such as colon.
+  A literal token68 alphabet now checks all 256 interior byte values, exact
+  forwarding, callback count and response. Separate valid padding fixtures
+  distinguish token68 acceptance from Base64 decoding.
+- `A84`: duplicate-field tests checked status alone. They now require the exact
+  scheme-specific challenge behavior and no callback, with valid single-field
+  controls alongside similarly named unrelated headers.
+
+Basic empty-user and empty-password fixtures now vary each side independently.
+Malformed Basic inputs observe callback deltas and exact challenges individually;
+accepted Basic/Bearer results require an empty challenge.
+
+For all eight forced copied-header faults, the original isolated named case
+exits 0 and its revised counterpart exits 1 with an assertion. This establishes
+selected test gaps, not full original-suite survival or actual library defects.
+Single-byte matrices do not cover every length/byte combination, concurrent
+validator safety, allocation behavior or validator-exception propagation.
+
+The full doba_unit_tests group passes on Linux GCC and Windows MSVC with strict
+warnings. All thirteen scoped cases pass Clang ASan/UBSan. Temporary builds,
+faulty header copies, original sources, independent vector provenance and logs
+stay outside the repo under `doba-test-audit-20261202-stage5-auth`. Production
+headers and the immutable initial audit baseline are unchanged.
+
+Stage 5 now has fifteen distinct assessed cases, including earlier routing
+assessments, and 69 pending. Globally, 1033 cases are assessed and 355 remain
+pending: 996 adequate, four weak, four incomplete and 29 compile/API assessments.
+All 1,406 declarations reconcile with both native inventories. Stage-4 manual
+coverage remains complete; `A24`/`A63` and global quality closure remain open.
+Routing and middleware are next.
+
+**Stage 5: internal route adapters and handler signatures assessed.** This
+block adds 24 manual assessments across the five existing adapter/signature
+files: seventeen adequate selected runtime scenarios and seven compile/API
+cases. These internal contracts do not establish public router precedence or
+middleware behavior.
+
+Six test-observation findings are closed through eight isolated comparisons:
+
+- `A85`: the complete-shape fixture never varied a literal segment. It now
+  rejects `/other/42` alongside missing/empty/extra segments and trailing slash.
+- `A86`: a final boolean and response value could hide duplicate callback
+  execution. Typed invocation now observes exactly one call and the original
+  request/response addresses, as well as all converted values.
+- `A87`: the case claiming every boolean spelling covered only false variants
+  and `0`/`1`. Fifty literal fixtures now cover all 48 ASCII-case variants of
+  true/false plus the two numeric spellings, with independent expected values.
+- `A88`: the asynchronous adapter only matched a valid route. Malformed numeric,
+  missing, wrong-literal and extra-segment inputs now fail matching and direct
+  invocation without executing the coroutine callback.
+- `A89`: the asynchronous adapter never suspended or overlapped invocations.
+  Two string-reference callbacks now suspend independently, their original
+  paths are overwritten, and reverse-order resumes must produce distinct exact
+  responses. A copied fault that shares one argument tuple is detected.
+- `A90`: selected negative-only cases could pass with matching disabled for the
+  entire parameter type. Unsigned, double and later-boolean rejection cases now
+  also match and invoke a valid path through the same handler. Direct invalid
+  invocation also gains a valid-path calibration.
+
+Static aliases now observe one invocation and request/response identity. The
+seven signature cases use static assertions for type acceptance/rejection,
+parameter counts and noexcept propagation; unconditional `DOBA_EXPECT(true)`
+checks and duplicate type assertions were removed. The bound-controller case
+remains compile/API: it does not invoke the bound method or prove its lifetime.
+
+Eight forced copied-header faults cover seven distinct named cases. Each
+original isolated case exits 0 and its revised counterpart exits 1 with an
+assertion. This demonstrates selected test gaps, not full original-suite
+survival or actual production defects. Existing integer/float boundary cases
+retain their literal or numeric_limits oracles; their passing runs alone are
+not the reason for classification. NaN/infinity policy, exhaustive conversion
+combinations and concurrent dispatch remain outside this block's qualification.
+
+The full doba_unit_tests group passes on Linux GCC and Windows MSVC with strict
+warnings. All 24 selected cases compile and pass under Clang ASan/UBSan; seven
+of those cases establish compile/API properties only. All temporary artifacts,
+original sources and fault controls stay outside the repo under
+`doba-test-audit-20261202-stage5-route-adapters`. Production headers and the
+immutable initial baseline are unchanged; prior stage/auth evidence is retained.
+
+Stage 5 now has 39 distinct assessed cases and 45 pending. Globally, 1057 cases
+are assessed and 331 remain pending: 1013 adequate, four weak, four incomplete
+and 36 compile/API assessments. All 1,406 declarations reconcile with both
+native inventories. The public router, middleware and integration cases are
+next. `A24`/`A63` and global quality closure remain open.
+
+**Stage 5: public router contracts assessed.** All 24 current cases in
+router_tests.cpp now have explicit assessments: 23 adequate selected runtime
+scenarios and one compile/API case. Twenty-three are newly assessed; the prior
+weak precedence assessment is superseded with its original evidence retained.
+
+`A04` is closed. Every selected handler used by these cases is checked before
+dereference, including controller and noexcept routes. Direct temporary-result
+dereferences are replaced with named guarded selections. With parameter matching
+disabled in a copied header, the original isolated precedence case terminates
+with SIGSEGV (subprocess exit -11); the revised case exits 1 with an assertion.
+This improves failure diagnostics rather than discovering a previously passing
+fault, and is recorded separately from the following false-green controls.
+
+Five new test-observation findings are closed through six comparisons:
+
+- `A91`: the mixed-model precedence case checked pointer types without invoking
+  handlers. It now executes static, async-typed and wildcard selections and
+  compares their distinct responses. A copied fault returning a wildcard callback
+  of the same sync type for the static selection exposes the original gap.
+- `A92`: the first-handler case checked only that POST existed. It now executes
+  POST and observes its own response, detecting an ignored method filter that
+  incorrectly returns the GET callback.
+- `A93`: typed/wildcard registration-rejection cases lacked positive calibration.
+  Each now registers and executes a valid route on the same router. An add
+  implementation that rejects every registration passes both original cases.
+- `A94`: the selected-authenticator case omitted challenge text. It now checks
+  exact statuses/challenges, original request identity and individual counters
+  for static, async-typed and wildcard authenticators; lookup invokes none.
+  Public and missing-method selections carry the expected empty/null metadata.
+- `A95`: failed controller registration did not observe instance release. An
+  alive counter now returns to zero after constructor/empty/partial failures;
+  all old route categories also execute with exact responses after rollback.
+  A copied ownership-retention fault exposes the original lifetime gap.
+
+All six original isolated cases pass their respective copied faults and all six
+revised cases fail with assertions. These are five faulty-header variants, not
+six independent production defects or evidence of full original-suite survival.
+An initial control skipping static matching was already detected by the original
+mixed-model case; that successful detection is retained separately and is not
+counted as a gap. The noncopyable/nonmovable case retains four static assertions
+and drops its unconditional runtime assertion; its classification is compile/API.
+
+The full doba_unit_tests group passes on Linux GCC and Windows MSVC with strict
+warnings. All 24 selected cases compile and pass under Clang ASan/UBSan; one
+establishes compile/API properties only. All temporary builds, faulty copies,
+original sources and logs stay outside the repo under
+`doba-test-audit-20261202-stage5-router`. Production headers and the immutable
+initial baseline are unchanged; prior stage evidence is retained.
+
+Stage 5 now has 62 distinct assessed cases and 22 pending. Globally, 1080 cases
+are assessed and 308 remain pending: 1036 adequate, three weak, four incomplete
+and 37 compile/API assessments. All 1,406 declarations reconcile with both native
+inventories. Middleware (`A05`) and routing/middleware/controller integration are
+next. Exhaustive precedence permutations, live-registration pointer stability,
+allocation-failure rollback and concurrent registration/dispatch are outside
+this block's qualification. `A24`/`A63` and global quality closure remain open.
+
+**Stage 5: middleware runtime cases assessed.** Twelve cases now have explicit
+assessments: eleven adequate selected scenarios and one incomplete limits case.
+Eleven cases are newly assessed; the prior weak limits review is retained in
+history and superseded by an explicit incomplete assessment, not an approval.
+
+`A05` is closed for the selected runtime composition scenarios. Sync and async
+global/route chains now contain multiple components, with exact before/handler/
+reverse-after event sequences. All four after-code headers must reach the
+serialized response. Middle short-circuits in three-component chains observe
+upstream unwind and suppress later components, authentication and the handler.
+Two copied chain-tail omission faults pass four original isolated cases and fail
+all four revised cases. These controls do not establish full original-suite
+survival, compiler-negative diagnostics or every continuation/lifetime scenario.
+
+`A96` is closed: recovery and string-parameter cases checked only a body suffix.
+A copied status fault returns 500 with the same body; both original named cases
+pass, while their revised counterparts fail. The cases now use the independently
+audited test response parser to observe status, complete Content-Length framing,
+expected body and absence of trailing responses. Recovery also observes one
+actual throwing handler and one catch. Other middleware cases use the same
+wire oracle rather than success/error substrings. The bounded engine-driving
+fixture rejects unfinished pending turns and incomplete response readers.
+
+The pipeline case now parses six complete replies with distinct ordered numeric
+bodies and checks entry/exit counts for both components. This improves response
+and composition coverage, but **does not qualify pending/per-turn limits**.
+`A06` remains open: the current isolated case still passes with pending capacity
+disabled and with an effectively unlimited task-step budget. Both copied-engine
+controls are retained as passing faults and the case remains incomplete for
+its declared limits contract. Policy qualification stays assigned to stage 6.
+
+The full doba_unit_tests group passes on Linux GCC and Windows MSVC with strict
+warnings. All twelve selected middleware cases pass Clang ASan/UBSan. Six named
+comparisons under three copied-header faults demonstrate observation gaps; the
+two additional policy faults deliberately document the unresolved A06 gap.
+All temporary builds, faulty copies, original sources and logs stay outside
+the repo under `doba-test-audit-20261203-stage5-middleware`. Production headers,
+shared response helpers and the immutable initial baseline are unchanged.
+
+Stage 5 now has 73 distinct assessed cases and eleven pending. Globally, 1091
+cases are assessed and 297 remain pending: 1047 adequate, two weak, five
+incomplete and 37 compile/API assessments. All 1,406 declarations reconcile
+with both native inventories. Routing/middleware/controller integration and
+middleware compile-control qualification are next. Cancellation, concurrency,
+moved-from continuations and allocation guarantees are outside this runtime
+block. `A06`, `A24`/`A63` and global quality closure remain open.
+
+**Stage 5: TCP middleware/controller integration and compile controls assessed.**
+Three integration cases now have adequate selected-scenario assessments. All six
+middleware compiler controls were reassessed as compile/API, preserving their
+prior reviews; the five previous incomplete compiler-verifier assessments are
+superseded rather than erased. These six controls are counted separately from
+ordinary DOBA_TEST cases.
+
+- `A97` is closed: pipeline responses previously used body/header substrings,
+  and concurrent controller responses omitted success status. Pipelines now
+  reach bounded EOF and parse both exact ordered 200/body replies independently,
+  require both middleware components' headers on each reply and reject extra
+  bytes. Each controller success also requires 200. A copied wrong-success-status
+  fault passes both original named cases and fails both revised cases.
+- `A98` is closed: a controller sum of ten could hide duplicated/missing values.
+  Distinct per-client slots now require the exact multiset 1,2,3,4. A copied
+  numeric-formatting fault emits 1,1,4,4 while retaining the total of ten; the
+  original named case passes and the revised case fails. The later value five
+  still observes continuity after a throwing controller and a new connection.
+- `A12` is closed: each negative compile control now first compiles its own
+  compatible counterpart. Rejection then requires a known ordinary compiler
+  exit code, the intended diagnostic and no explicit internal-compiler-error
+  markers. Compiler launch failures, signal exits and unexpected success do not
+  count as type rejection. The acceptance case retains its success requirement.
+
+For all five negative cases, an external proxy printing the intended diagnostic
+and aborting with SIGABRT passes the original verifier and fails the revised
+verifier. Separate revised-verifier calibrations reject unexpected acceptance,
+an unrelated diagnostic, an explicit internal error and a failed valid
+counterpart. This covers the executed failure representations; it does not
+authenticate arbitrary compiler output or every possible toolchain fault.
+
+The suspended-middleware case now separates cancellation triggers. One scenario
+keeps the client connected until server.stop and observes resource release,
+empty EOF and skipped downstream/after code. A second closes the client and
+requires resource release before stopping the server. The old close-then-stop
+sequence could not distinguish these triggers. Controller failure also observes
+500 plus empty EOF before reconnecting. These are selected schedules, not
+exhaustive cancellation/race proofs.
+
+The full integration group and all six compile CTest controls pass on Linux GCC
+and Windows MSVC. Each negative compile case includes its compatible compilation
+before the intended rejection. All three scoped TCP cases pass Clang ASan/UBSan.
+Three isolated original/revised response comparisons use two copied-header
+faults and do not establish full original-suite survival or production defects.
+All temporary builds, faulty copies, compiler proxies, originals and logs stay
+outside the repo under `doba-test-audit-20261203-stage5-integration-middleware`.
+Production headers, shared response helpers and the immutable baseline remain
+unchanged.
+
+Stage 5 now has 76 distinct assessed cases and eight routing integration cases
+pending, including the Windows-only IOCP pipeline case. Globally, 1094 cases are
+assessed and 294 remain pending: 1050 adequate, two weak, five incomplete and
+37 compile/API assessments. The separate compiler-control inventory now has six
+compile/API assessments and no incomplete assessments. All 1,406 declarations
+reconcile with both native inventories. `A06`, `A24`/`A63` and global quality
+closure remain open.
+
+**Stage 5: routing TCP/IOCP assessed; manual coverage complete.** The final
+eight declarations now have adequate assessments for their selected scenarios.
+Six are enabled on Linux and all eight on native Windows; the persistent
+Basic/Bearer and IOCP declarations retain their Windows-only guards.
+
+Five observation gaps are closed through six isolated native comparisons:
+
+- `A99`: the Allow case registered a static route but never exercised it. It
+  now observes exact metadata for static/wildcard, typed/wildcard, wildcard-only
+  and absent paths. Optional headers are checked before use. Omitting static
+  allowed methods passes the original numeric-path-only case.
+- `A100`: a failed live add could register a route before throwing. The case
+  now requires the attempted route to remain absent, uses a distinct post-stop
+  handler response and checks both routes after restart. A copied add-then-throw
+  fault passes the original indistinguishable before/after stimulus.
+- `A101`: immutability and concurrent-authentication cases omitted success
+  status. Both now require exact statuses; a copied 200-to-500 fault with the
+  same bodies passes both original cases and fails both revised cases.
+- `A102`: an all-valid concurrent fixture did not observe provider copies.
+  Sixteen clients now include eight valid, four invalid and four missing Bearer
+  credentials, with exact wire metadata, twelve validator calls, eight handler
+  calls and no instrumented validator copies during dispatch after setup.
+  A copied per-request provider clone passes the original case and fails the
+  revised copy observation without depending on worker addresses.
+- `A103`: the IOCP pipeline used identical ready replies. Its 32 clients now
+  observe 512 unique numeric responses in request order and bounded empty EOF
+  on every connection. A native MSVC copied-header control exchanging labels
+  zero and one passes the original case and fails the revised case. This is a
+  payload-permutation control, not an injected network scheduling/reordering
+  fault or proof of coverage of every IOCP interleaving.
+
+Typed conversion additionally observes callback deltas per fixture. Native
+Windows persistent authentication now checks success statuses, absence of success
+challenges and separate validator counts; a later public request on the same
+connection proves progress after rejection. Existing literal precedence and
+request-view scenarios retain their independent response/predicate oracles.
+
+The full integration group passes on Linux GCC and Windows MSVC. All six Linux
+cases pass Clang ASan/UBSan; all eight native Windows cases pass MSVC ASan,
+including persistent authentication and IOCP. Five Linux named comparisons and
+one native Windows comparison use five copied-header faults: every original
+case exits zero and every revised case fails with an assertion. This does not
+establish full original-suite survival or actual library defects.
+
+Temporary builds, originals, faulty copies, Windows objects/PDBs and logs stay
+outside the repo under `doba-test-audit-20261203-stage5-integration-routing`.
+Production headers and the immutable initial baseline are unchanged. Earlier
+reviews and evidence, including the incomplete A06 assessment, are retained.
+
+All 84 current stage-5 cases now have explicit manual assessments: 75 adequate,
+eight compile/API and one incomplete. The separate six compiler controls remain
+compile/API. No stage-5 cases await manual assessment; this completes coverage,
+not quality qualification. `A06` remains open for stage 6, and exhaustive
+credential/route combinations, concurrent-state safety, allocation guarantees
+and every cancellation/scheduling case are outside the selected scenarios.
+
+Globally, 1102 cases are assessed and 286 remain pending: 1058 adequate, two weak,
+five incomplete and 37 compile/API assessments. All 1,406 declarations reconcile
+with both native inventories. Stage 6, middleware/engine policies and A06
+qualification, is next. `A24`/`A63` and global quality closure remain open.
+
+**Stage 6: HTTP pending budgets and A06 assessed.** Four owner-stage-6 budget
+cases now have explicit adequate selected-scenario assessments. The middleware
+limits case is reassessed from incomplete to adequate for its new observable
+boundaries; its original weak and later incomplete reviews/evidence remain in
+history. The two policy-value API cases were already assessed in stage 4 and
+remain unchanged, rather than being counted as new runtime coverage.
+
+`A06` is closed for the selected complete-request admission and yielded-work
+contracts. With limits one/two/three, a held middleware gate observes exactly
+the configured number of starts, no terminal dispatch and no output, including
+three additional processing turns. Releasing it must complete all six distinct
+ordered replies. Separate released scenarios observe the initial receive-call
+work and every later turn's step delta, plus exact final progress and no remaining
+work. Disabling capacity, overriding only the receive budget or overriding only
+the turn budget passes each original isolated case and fails the revised
+exact-start, initial-step or per-turn-delta assertion respectively.
+
+Two further findings are closed:
+
+- `A104`: request/source budget cases checked counts and closes without complete
+  response bytes. They now require exact fixed-date 200 replies, lengths and
+  bodies. One copied wrong-status fault passes three original named cases and
+  fails their revised counterparts.
+- `A105`: queued-source header rejection used only an insufficient cap. The
+  case now calibrates a literal serialized head at H-1, H and H+1 while its
+  1 MiB source body remains outside the logical queued-byte charge. A copied
+  reject-every-queued-response fault passes the original negative-only case and
+  fails the revised accepted-boundary calibration.
+
+The one-position source scenario observes held readers, transferred source
+counts, complete body bytes and return of the shared backing owner to one
+reference after draining. The overflow/cancellation case now first starts three
+yielded frames and observes four shared references including the external owner;
+overflow must close once, release all three retained references, skip all after
+segments and produce no output even after subsequent turns/input. Reference
+counts establish this ownership observation, not native handle/allocation totals.
+
+Seven isolated original/revised comparisons cover four distinct named cases
+under five copied-header faults. All originals exit zero and all revised cases
+exit one with assertions. They do not establish full original-suite survival or
+actual production defects. The original snapshots remain intact; temporary
+copies rewrite a relative test-helper include to its exact original location.
+The final cancellation refinement changes a different, unexecuted case in those
+copied translation units; each compiled mutation case body is checked against
+the current body before its evidence is reused.
+
+The full doba_unit_tests group passes on Linux GCC and Windows MSVC with strict
+warnings. All sixteen cases in the two modified translation units pass Clang
+ASan/UBSan, including the final three-frame cancellation scenario; five selected
+manual assessments are new/revisited in this block. Temporary builds, originals,
+faulty headers and logs stay outside the repo under
+`doba-test-audit-20261203-stage6-http-budgets`. Production headers, shared engine
+probe helpers, the policy-value tests and the immutable initial baseline are
+unchanged.
+
+Stage 6 has four distinct assessed owner-stage cases and 86 pending. Stage 5
+retains complete manual coverage and its historical closure snapshot; after
+this A06 follow-up its current 84-case classifications are 76 adequate and eight
+compile/API. No quality-qualification flag is promoted by that follow-up.
+
+Globally, 1106 cases are assessed and 282 remain pending: 1063 adequate, two weak,
+four incomplete and 37 compile/API assessments. All 1,406 declarations reconcile
+with both native inventories. Remaining HTTP/transport policy and engine cases
+continue in stage 6. User-visible yielded steps are not instruction/allocation
+counts; partial decoder admission, interim-response combinations and arbitrary
+middleware/concurrent schedules are outside this selected qualification.
+`A24`/`A63` and global quality closure remain open.
+
+**Stage 6: HTTP policy behavior assessed.** Eleven cases now have explicit
+manual assessments: ten adequate selected functional scenarios and one incomplete
+maximum-value allocation claim. This block does not approve an allocation claim
+merely because small requests succeed with size_t maxima.
+
+Two functional observation findings are closed:
+
+- `A106`: the accepted-request helper compared body suffixes without observing
+  success status or complete framing. It now independently parses both the
+  accepted and sentinel replies, requires their exact statuses/bodies, consumes
+  all bytes and observes idle state. Rejected replies are also fully parsed with
+  an exact status and no extra output; the existing close/frontier checks remain.
+  Deferred-budget recovery compares complete fixed-date replies on every reuse
+  cycle. Inline-threshold cases use varied binary data and complete parsed
+  status/body/framing. One copied 200-to-500 fault passes nine original named
+  cases and fails all nine revised cases. The maximum-value case gains these
+  functional checks but remains incomplete for its other claims under A24.
+- `A107`: allow_chunked and allow_upgrade were always toggled together. All four
+  independent combinations now retain an ordinary Content-Length control and
+  separately accept/reject each offer. A copied Upgrade check consulting the
+  chunked switch passes the original coupled fixtures and fails the revised
+  independent matrix.
+
+The query matrix now includes separator-only input with zero pairs. The combined
+policy grid observes outstanding started requests from public fixture events:
+started minus handed-off replies, plus the explicitly held reader whose request
+slot is still occupied. Receive, turn and drain observations accompany existing
+yield budgets and exact ordered output. These are selected complete-request
+credit observations, not access to private queues or exhaustive admission proof.
+
+The queued-response and combined-policy cases already rejected the copied
+wrong-status fault before these changes. Their two original/revised failures are
+retained separately and are not counted as new gaps. The ten false-green
+comparisons cover nine distinct named cases and two faulty-header variants;
+they do not establish full original-suite survival or actual library defects.
+
+`A24` remains open. A copied decoder constructor requesting reserve(1 MiB) still
+passes both the original and revised maximum-policy case. Its status/framing
+observations improve functional coverage, but no allocation/preallocation count
+or every maximum-boundary arithmetic operation is measured. The case is recorded
+as incomplete and appended to A24's stage-10 allocation work, with the passing
+fault preserved as evidence. The reserve request does not itself measure the
+allocator's exact byte charge.
+
+The full doba_unit_tests group passes on Linux GCC and Windows MSVC with strict
+warnings. All eleven cases pass Clang ASan/UBSan. Temporary builds, original
+sources, copied faults and logs stay outside the repo under
+`doba-test-audit-20261203-stage6-policy-behavior`. Production headers, shared
+engine/response helpers and the immutable initial baseline are unchanged.
+
+Stage 6 now has fifteen distinct assessed cases and 75 pending. Globally, 1117
+cases are assessed and 271 remain pending: 1073 adequate, two weak, five incomplete
+and 37 compile/API assessments. All 1,406 declarations reconcile with both native
+inventories. Earlier stage histories and the closed A06 follow-up are preserved.
+Remaining HTTP engine/timeout/backpressure and transport policy cases continue
+in stage 6. `A24`/`A63` and global quality closure remain open.
+
+**Stage 6: HTTP operational limits assessed.** Four cases now have explicit
+manual assessments: two adequate selected functional scenarios and two incomplete
+retention/copy-order claims. Functional improvements do not approve unobserved
+memory guarantees.
+
+Three functional observation findings are closed:
+
+- `A108`: the pending-byte case measured the tested serializer's own reply to
+  choose its boundary. Literal independent fixed-date replies now define H-1,
+  H and H+1. A handed-off held source queues the next inline reply; the case
+  observes rejection/acceptance, exact wire bytes after drain, terminal close
+  behavior and backing-reference release. A copied wrong-success-status fault
+  passes the original self-calibrated oracle and fails the revised wire oracle.
+- `A109`: the deferred-input case compared optional wake deadlines without
+  requiring an initial deadline. It now observes presence before retention,
+  stability after seven/eight deferred bytes and a non-idle turn, and cleared
+  scheduling metadata/no later dispatch after nine bytes close the full window.
+  A copied missing-deadline fault passes the original none-equals-none check and
+  fails the revised presence guard. This is metadata observation, not a proof of
+  wall-clock expiration or actual one-hour resumption.
+- `A110`: the constructor case only rejected zeros. Each of the four positive
+  processing policies now has independent zero/one fixtures; the positive one
+  must construct and deliver one exact 200 reply. A reject-every-configuration
+  fault passes the original negative-only case and fails the revised counterpart.
+
+The head-size case now checks guarded requests/errors, exact successful X values,
+input exhaustion on success and a complete 431 status line for selected
+coalesced/split 63/64/65-byte and huge heads. The unterminated large-fragment
+rejection also checks the optional response before dereferencing it.
+
+`A24` remains open for two subcontracts. Removing fragment clipping permits
+large-fragment copying before the same 431 rejection; both original and revised
+head cases still pass. Moving the queued-byte check after owned head/body
+assignments also passes both original and revised budget cases. Neither correct
+logical rejection nor complete wire behavior measures retained capacity or
+establishes that validation precedes copies. Those two cases remain incomplete
+and are appended to stage-10 allocation/copy observation work. Exact input-view
+failure positions are not substituted for an undocumented retention guarantee.
+
+The three isolated functional comparisons each change original exit zero into
+revised assertion exit one. The two memory/order controls deliberately retain
+original/revised exit zero and document the outstanding gaps. These copied-header
+experiments do not establish full original-suite survival or actual library
+defects, and do not measure exact allocated/copied bytes.
+
+The full doba_unit_tests group passes on Linux GCC and Windows MSVC with strict
+warnings. All four scoped cases pass Clang ASan/UBSan. Temporary builds, originals,
+copied headers and logs stay outside the repo under
+`doba-test-audit-20261203-stage6-operating-limits`. Production headers, shared
+engine/response helpers and the immutable initial baseline are unchanged.
+
+Stage 6 now has nineteen distinct assessed cases and 71 pending. Globally, 1121
+cases are assessed and 267 remain pending: 1075 adequate, two weak, seven incomplete
+and 37 compile/API assessments. All 1,406 declarations reconcile with both native
+inventories. Earlier histories and the closed A06 follow-up are preserved.
+Remaining HTTP engine/timeout/backpressure and transport cases continue in stage
+6. `A24`/`A63` and global quality closure remain open.
