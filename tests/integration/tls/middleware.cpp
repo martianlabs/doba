@@ -32,8 +32,10 @@ using namespace protocol::http;
 using protocol::http::v11::request;
 using protocol::http::v11::response;
 struct tls_header {
+  unsigned& entered;
   template <typename Next>
   common::task<> operator()(const request&, response& res, Next next) const {
+    ++entered;
     co_await common::yield();
     co_await next();
     res.set_header("X-Middleware", "tls");
@@ -58,9 +60,13 @@ int main(int argc, char** argv) {
     using S = protocol::http::v11::response;
     using chain = middleware_chain<tls_header>;
     using routes = router<Q, S, chain>;
-    https_server<Q, S, routes> app(configuration, {}, chain{tls_header{}});
+    unsigned entered = 0, handled = 0;
+    https_server<Q, S, routes> app(configuration, {}, chain{tls_header{entered}});
     app.add_route("GET", "/x/:id",
-                  [](const Q&, S& res, int id) { res.ok_200().set_body(id); });
+                  [&](const Q&, S& res, int id) {
+                    ++handled;
+                    res.ok_200().set_body(id);
+                  });
     app.start();
     peer client(port);
     client.tls(argv[1], TLS1_3_VERSION, "http/1.1");
@@ -70,11 +76,15 @@ int main(int argc, char** argv) {
             "TLS middleware response mismatch");
     require(result.headers.at("x-middleware") == "tls",
             "TLS middleware did not finish");
+    require(entered == 1 && handled == 1, "TLS middleware invocation count changed");
     client.send(tests::tools::request("/missing"));
     const auto missing = tests::tools::response(client);
     require(
         missing.status == 404 && missing.headers.at("x-middleware") == "tls",
         "TLS middleware did not wrap route miss");
+    require(missing.body.empty() && entered == 2 && handled == 1,
+            "TLS middleware route miss dispatched or ran twice");
     app.stop();
+    require(client.receive(1).empty(), "TLS middleware stop retained output");
   });
 }

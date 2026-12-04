@@ -123,13 +123,22 @@ void write_key(const std::filesystem::path& path, EVP_PKEY* key,
   std::unique_ptr<BIO, decltype(&BIO_free)> output(
       BIO_new_file(path.string().c_str(), "w"), BIO_free);
   require(output != nullptr);
-  const std::string password = "doba-test-only";
+  std::string password = "doba-test-only";
   const auto* bytes = reinterpret_cast<const unsigned char*>(password.data());
   require(PEM_write_bio_PrivateKey(
               output.get(), key, encrypted ? EVP_aes_256_cbc() : nullptr,
               encrypted ? bytes : nullptr,
               encrypted ? static_cast<int>(password.size()) : 0, nullptr,
               nullptr) == 1);
+  output.reset();
+  std::unique_ptr<BIO, decltype(&BIO_free)> saved(
+      BIO_new_file(path.string().c_str(), "r"), BIO_free);
+  require(saved != nullptr);
+  std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> parsed(
+      PEM_read_bio_PrivateKey(saved.get(), nullptr, nullptr,
+                             password.data()), EVP_PKEY_free);
+  require(parsed != nullptr && EVP_PKEY_eq(parsed.get(), key) == 1);
+
 }
 
 // /////////////////////////////////////////////////////////////////////////////
@@ -198,6 +207,8 @@ void exercise(const char* certificate, const char* key_file) {
   {
     std::ofstream invalid_file(files.directory / "invalid.pem");
     invalid_file << "not a PEM certificate or key\n";
+    invalid_file.flush();
+    require(invalid_file.good());
   }
   policies = good;
   policies.certificate_file = (files.directory / "invalid.pem").string();

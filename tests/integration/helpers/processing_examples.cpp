@@ -92,12 +92,11 @@ int main(int argc, char** argv) {
                    request("/missing"));
       for (const auto& expected :
            {std::pair{200, "hello"}, {200, "42"}, {404, ""}}) {
-        const auto value = response(*client);
+        const auto value = response(*client, true);
         require(value.status == expected.first,
                 "Middleware example status mismatch");
-        if (expected.first == 200)
-          require(value.body == expected.second,
-                  "Middleware example body mismatch");
+        require(value.body == expected.second,
+                "Middleware example body mismatch");
         require(value.headers.at("x-middleware") == "global",
                 "Global middleware did not wrap route middleware");
       }

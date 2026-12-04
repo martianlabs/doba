@@ -282,6 +282,11 @@ int main(int argc, char** argv) {
     }
     auto value = json::parse(
         "{\"a\":[null,true,false,-1.25e2,\"\\u00e9\\ud83d\\ude80\"]}");
+    const auto& elements = value["a"].items();
+    require(elements.size() == 5 && elements[0].null() && elements[1].boolean() &&
+                !elements[2].boolean() && elements[3].number() == -125 &&
+                elements[4].string() == "\xc3\xa9\xf0\x9f\x9a\x80",
+            "JSON literals, exponent or Unicode decoded incorrectly");
     require(json::parse(value.dump()) == value, "JSON round trip differs");
     rejected([&] {
       json::parse(std::string(129, '[') + "0" + std::string(129, ']'));

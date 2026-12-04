@@ -44,5 +44,4 @@ The engine takes a small control input: up to 512 bytes, twelve requests and
 suite. It doesn't fuzz raw HTTP, native sockets or TLS.
 
 Build targets and flags live in [CMakeLists.txt](CMakeLists.txt).
-[Still on the list](../security-audit.md#prioritized-remaining-work): broader
-stateful fuzzing and longer stress runs.
+Broader stateful fuzzing and longer stress runs remain useful follow-up work.

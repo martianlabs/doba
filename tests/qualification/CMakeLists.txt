@@ -27,6 +27,15 @@ add_executable(doba_campaign campaign.cpp)
 target_link_libraries(doba_campaign PRIVATE doba_native_tools)
 
 if(NOT CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+  add_executable(doba_resource_contracts resource_contracts.cpp)
+  target_link_libraries(doba_resource_contracts PRIVATE doba_native_tools
+    martianlabs::doba)
+  if(WIN32)
+    target_link_libraries(doba_resource_contracts PRIVATE ws2_32)
+  endif()
+  add_test(NAME doba_resource_contract_tests COMMAND doba_resource_contracts)
+  set_tests_properties(doba_resource_contract_tests PROPERTIES TIMEOUT 30)
+
   add_executable(doba_qualification_controls qualification_controls.cpp)
   target_link_libraries(doba_qualification_controls PRIVATE doba_native_tools)
   add_test(NAME doba_qualification_tests COMMAND doba_qualification_controls)

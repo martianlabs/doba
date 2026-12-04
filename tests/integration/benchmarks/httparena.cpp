@@ -27,6 +27,9 @@
 #include <barrier>
 #include <future>
 #include <numeric>
+#ifdef DOBA_TOOL_TLS
+#include <openssl/pem.h>
+#endif
 #ifdef DOBA_TOOL_LIBDEFLATE
 #include <libdeflate.h>
 #endif
@@ -40,6 +43,43 @@
 #endif
 
 using namespace martianlabs::doba::tests::tools;
+
+#ifdef DOBA_TOOL_TLS
+static void certificate(const fs::path& folder) {
+  std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> key(
+      EVP_PKEY_Q_keygen(nullptr, nullptr, "RSA", 2048), EVP_PKEY_free);
+  std::unique_ptr<X509, decltype(&X509_free)> cert(X509_new(), X509_free);
+  require(key && cert, "Cannot allocate test certificate");
+  require(X509_set_version(cert.get(), 2) == 1 &&
+              ASN1_INTEGER_set(X509_get_serialNumber(cert.get()), 1) == 1 &&
+              X509_gmtime_adj(X509_getm_notBefore(cert.get()), -60) &&
+              X509_gmtime_adj(X509_getm_notAfter(cert.get()), 3600) &&
+              X509_set_pubkey(cert.get(), key.get()) == 1,
+          "Cannot initialize test certificate");
+  auto* name = X509_get_subject_name(cert.get());
+  require(X509_NAME_add_entry_by_txt(
+              name, "CN", MBSTRING_ASC,
+              reinterpret_cast<const unsigned char*>("localhost"), -1, -1,
+              0) == 1 &&
+              X509_set_issuer_name(cert.get(), name) == 1 &&
+              X509_sign(cert.get(), key.get(), EVP_sha256()) > 0,
+          "Cannot sign test certificate");
+  std::unique_ptr<BIO, decltype(&BIO_free)> output(BIO_new(BIO_s_mem()), BIO_free);
+  require(output && PEM_write_bio_PrivateKey(output.get(), key.get(), nullptr,
+                                            nullptr, 0, nullptr, nullptr) == 1,
+          "Cannot encode test key");
+  char* data = nullptr;
+  auto size = BIO_get_mem_data(output.get(), &data);
+  require(size > 0, "Empty test key");
+  write(folder / "server.key", std::string_view(data, static_cast<size_t>(size)));
+  require(BIO_reset(output.get()) == 1 &&
+              PEM_write_bio_X509(output.get(), cert.get()) == 1,
+          "Cannot encode test certificate");
+  size = BIO_get_mem_data(output.get(), &data);
+  require(size > 0, "Empty test certificate");
+  write(folder / "server.crt", std::string_view(data, static_cast<size_t>(size)));
+}
+#endif
 
 static std::string post(const std::string& path, const std::string& body,
                         bool chunked = false) {
@@ -429,14 +469,16 @@ int main(int argc, char** argv) {
       write(folder / "dataset.json", "[]");
 #endif
       fs::create_directory(folder / "static");
+      std::string static_body(17003, '\0');
+      for (size_t i = 0; i < static_body.size(); ++i)
+        static_body[i] = static_cast<char>(i % 251);
+      write(folder / "static/probe.bin", static_body);
       if (argc == 3) {
-        auto result =
-            run({"openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-                 "-keyout", (folder / "server.key").string(), "-out",
-                 (folder / "server.crt").string(), "-days", "1", "-subj",
-                 "/CN=localhost"},
-                20s);
-        require(result.code == 0, "Cannot generate driver test certificate");
+#ifdef DOBA_TOOL_TLS
+        certificate(folder);
+#else
+        throw std::runtime_error("TLS verifier support is required");
+#endif
       }
       auto port = peer::available_port();
       auto tls_port = peer::available_port();
@@ -474,6 +516,15 @@ int main(int argc, char** argv) {
         peer secure(tls_port);
         secure.tls(folder / "server.crt", TLS1_3_VERSION, "http/1.1");
         verify_json(secure, dataset);
+        secure.send(request("/static/probe.bin") +
+                    request("/static/missing.bin") +
+                    request("/static/probe.bin"));
+        expect_response(secure, 200, static_body, true);
+        require(response(secure, true).status == 404,
+                "Missing static file was accepted");
+        expect_response(secure, 200, static_body, true);
+        secure.send(post("/echo", static_body, true));
+        expect_response(secure, 200, static_body, true);
       }
       std::vector<std::future<void>> json_clients;
       for (int i = 0; i < 8; ++i) {

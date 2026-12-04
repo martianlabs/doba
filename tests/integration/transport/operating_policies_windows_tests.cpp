@@ -30,6 +30,7 @@
 
 #include "../../helpers/concurrency.h"
 #include "http_server.h"
+#include "http_test_helper.h"
 #include "protocol/processing_result.h"
 #include "tcpip_client.h"
 #include "test_helper.h"
@@ -98,26 +99,10 @@ struct plain_peer {
 
 template <class Peer>
 bool reply(Peer& peer, std::string_view expected) {
-  std::string head;
-  while (!head.ends_with("\r\n\r\n") && head.size() < 4096) {
-    auto byte = peer.receive(1);
-    if (!byte) {
-      return false;
-    }
-    head += *byte;
-  }
-  if (!head.starts_with("HTTP/1.1 200")) {
-    return false;
-  }
-  while (!expected.empty()) {
-    const auto size = std::min<std::size_t>(65536, expected.size());
-    auto body = peer.receive(size);
-    if (!body || *body != expected.substr(0, size)) {
-      return false;
-    }
-    expected.remove_prefix(size);
-  }
-  return true;
+  const auto response = receive_http_response(peer.socket);
+  return response && response->status == "HTTP/1.1 200 OK" &&
+         response->body == expected &&
+         response->header("Content-Length") == std::to_string(expected.size());
 }
 bool closed(tcpip_client& client) {
   return client.wait_for_close(3s) || client.connection_reset();

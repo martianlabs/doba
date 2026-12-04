@@ -142,9 +142,12 @@ void exercise(const char* certificate, const char* key, int version,
   require(SSL_set1_host(client.get(), "localhost") == 1);
   bool closed = false;
   unsigned close_calls = 0;
+  unsigned output_calls = 0;
   processing_result last_result;
-  server.set_on_send([&](std::string_view bytes, std::string_view,
-                         std::unique_ptr<martianlabs::doba::common::reader>) {
+  server.set_on_send([&](std::string_view bytes, std::string_view body,
+                         std::unique_ptr<martianlabs::doba::common::reader> source) {
+    require(body.empty() && !source);
+    ++output_calls;
     require(BIO_write(input, bytes.data(), static_cast<int>(bytes.size())) ==
             static_cast<int>(bytes.size()));
   });
@@ -174,8 +177,11 @@ void exercise(const char* certificate, const char* key, int version,
     established = result == 1;
   }
   require(established && SSL_get_verify_result(client.get()) == X509_V_OK);
+  require(SSL_version(client.get()) == version);
+  unsigned exchanges = 0;
   auto exchange = [&] {
-    constexpr std::string_view message = "verified plaintext";
+    const std::string message = "verified plaintext:" + std::to_string(++exchanges) +
+                                std::string("\0\xff", 2);
     std::size_t size = 0;
     ERR_clear_error();
     require(SSL_write_ex(client.get(), message.data(), message.size(), &size) ==
@@ -187,9 +193,18 @@ void exercise(const char* certificate, const char* key, int version,
             last_result.turn_after_output_drained ==
                 progress.turn_after_output_drained);
     std::array<char, 128> block;
-    ERR_clear_error();
-    require(SSL_read_ex(client.get(), block.data(), block.size(), &size) == 1);
-    require(std::string_view(block.data(), size) == message);
+    std::string echoed;
+    for (unsigned step = 0; step < 128; ++step) {
+      ERR_clear_error();
+      const int status = SSL_read_ex(client.get(), block.data(), block.size(), &size);
+      if (status != 1) {
+        require(SSL_get_error(client.get(), status) == SSL_ERROR_WANT_READ);
+        break;
+      }
+      echoed.append(block.data(), size);
+      require(echoed.size() <= message.size());
+    }
+    require(echoed == message);
     transfer();
   };
   exchange();
@@ -225,8 +240,10 @@ void exercise(const char* certificate, const char* key, int version,
   require(!result.turn_requested && !result.turn_at &&
           !result.turn_after_output_drained);
   // Late input must not revive plaintext or processing. Close calls may repeat.
+  const auto terminal_outputs = output_calls;
   server.on_bytes_received(corrupt);
   result = server.on_processing_turn(true);
+  require(output_calls == terminal_outputs);
   require(closed && *received == 0 && !result.turn_requested &&
           !result.turn_at && !result.turn_after_output_drained);
 }

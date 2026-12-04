@@ -111,10 +111,10 @@ if(
     CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang"
   )
     add_compile_options(
-      -Wall
-      -Wextra
-      -Wpedantic
-      -Werror
+      "$<$<COMPILE_LANGUAGE:CXX>:-Wall>"
+      "$<$<COMPILE_LANGUAGE:CXX>:-Wextra>"
+      "$<$<COMPILE_LANGUAGE:CXX>:-Wpedantic>"
+      "$<$<COMPILE_LANGUAGE:CXX>:-Werror>"
     )
   endif()
 endif()
@@ -392,8 +392,11 @@ if(
     add_subdirectory(
       ${CMAKE_CURRENT_LIST_DIR}/tests/integration
     )
-    add_subdirectory(
-      ${CMAKE_CURRENT_LIST_DIR}/benchmarks/http/v11/httparena
-    )
+    # HttpArena runs on Linux; do not make its adapter a Windows requirement.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      add_subdirectory(
+        ${CMAKE_CURRENT_LIST_DIR}/benchmarks/http/v11/httparena
+      )
+    endif()
   endif()
 endif()

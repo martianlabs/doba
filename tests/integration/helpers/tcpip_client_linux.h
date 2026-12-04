@@ -33,6 +33,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <functional>
 #include <string>
 #include <string_view>
 
@@ -155,7 +156,8 @@ class tcpip_client {
   // +-------------------------------------------------------------------------+
   std::optional<std::string> receive(
       std::size_t size,
-      std::chrono::milliseconds timeout = std::chrono::seconds(3)) {
+      std::chrono::milliseconds timeout = std::chrono::seconds(3),
+      const std::function<void(std::size_t)>& on_progress = {}) {
     operation_ = "receive";
     error_ = {};
     native_error_ = 0;
@@ -179,6 +181,7 @@ class tcpip_client {
         return std::nullopt;
       }
       received += static_cast<std::size_t>(count);
+      if (on_progress) on_progress(static_cast<std::size_t>(count));
     }
     return result;
   }
@@ -246,7 +249,8 @@ class tcpip_client {
   // +-------------------------------------------------------------------------+
   std::optional<std::string> receive_until_close(
       std::size_t maximum,
-      std::chrono::milliseconds timeout = std::chrono::seconds(3)) {
+      std::chrono::milliseconds timeout = std::chrono::seconds(3),
+      const std::function<void(std::size_t)>& on_progress = {}) {
     operation_ = "receive";
     error_ = {};
     native_error_ = 0;
@@ -270,6 +274,7 @@ class tcpip_client {
         return std::nullopt;
       }
       result.append(buffer, static_cast<std::size_t>(count));
+      if (on_progress) on_progress(static_cast<std::size_t>(count));
     }
   }
   // +=========================================================================+

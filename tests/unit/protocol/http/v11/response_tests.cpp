@@ -1594,7 +1594,9 @@ DOBA_TEST(
   DOBA_EXPECT(rejected);
 }
 
-DOBA_TEST("a raw reader is copied once into reusable response storage") {
+// Copy count is an optimization, not observed by pointer/content assertions.
+// The isolated resource suite separately checks reuse without heap allocation.
+DOBA_TEST("a raw reader copies remaining bytes into reusable response storage") {
   std::string head, body;
   auto value = response::from(4096, 64, head, body);
   value.ok_200().set_header("Date", "fixed");

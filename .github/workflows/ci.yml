@@ -851,6 +851,7 @@ jobs:
           cmake --build out/build/tls --target
           doba_tls_fixture doba_tls_core doba_tls_configuration
           doba_tls_processing doba_tls_exercise doba_tls_processing_wire
+          doba_tls_middleware
           doba_tls_examples_wire https_hello_world tls_echo 2>&1 |
           tee out/build/tls/build.log
       - name: Run native TLS tests
@@ -869,6 +870,10 @@ jobs:
       - name: Run TLS configuration tests
         run: >-
           ctest --test-dir out/build/tls -R '^doba_tls_configuration_tests$'
+          --output-on-failure --no-tests=error --repeat until-fail:5
+      - name: Run TLS middleware tests
+        run: >-
+          ctest --test-dir out/build/tls -R '^doba_tls_middleware_tests$'
           --output-on-failure --no-tests=error --repeat until-fail:5
       - name: Run TLS executable examples
         run: >-
@@ -907,6 +912,40 @@ jobs:
             out/build/tls/build.log
             out/build/tls/CMakeCache.txt
             out/build/tls/Testing/Temporary/
+          retention-days: 14
+
+  httparena:
+    name: Ubuntu (full HttpArena adapter)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install OpenSSL (Linux)
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+      - name: Configure complete adapter
+        run: >-
+          cmake -S . -B out/build/httparena -G Ninja
+          -DCMAKE_BUILD_TYPE=Release -DDOBA_ENABLE_TLS=ON
+          -DDOBA_BUILD_EXAMPLES=OFF -DDOBA_HTTPARENA_FULL=ON
+          -DDOBA_ENABLE_STRICT_WARNINGS=ON
+      - name: Build complete adapter and independent verifier
+        run: >-
+          cmake --build out/build/httparena --target doba_httparena_checks
+      - name: Verify full HTTP and TLS adapter contracts
+        run: >-
+          ctest --test-dir out/build/httparena -R '^doba_httparena_tests$'
+          --output-on-failure --no-tests=error
+      - name: Upload adapter evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: httparena-Linux
+          path: |
+            out/build/httparena/CMakeCache.txt
+            out/build/httparena/benchmarks/http/v11/httparena/build-info-Release.txt
+            out/build/httparena/Testing/Temporary/
           retention-days: 14
 
   coverage:
@@ -1000,6 +1039,7 @@ jobs:
       - cmake-minimum
       - fuzz
       - mutation
+      - httparena
       - coverage
     runs-on: ubuntu-latest
     permissions:

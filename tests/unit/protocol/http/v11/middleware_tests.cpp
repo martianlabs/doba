@@ -427,3 +427,40 @@ DOBA_TEST(
   }
   DOBA_EXPECT(events == (std::vector<int>{1, 2, -2, -1, 1, 2, -2, -1}));
 }
+
+DOBA_TEST("async global middleware wraps direct async sync and denied routes") {
+  std::vector<int> events;
+  router<request, response, middleware_chain<async_trace>> routes(
+      middleware_chain{async_trace{events, 1}});
+  routes.add("GET", "/async", [&](const request&, response& res) -> common::task<> {
+    events.push_back(2);
+    co_await common::yield();
+    res.ok_200().set_body("async");
+  });
+  routes.add("GET", "/sync", [&](const request&, response& res) {
+    events.push_back(3);
+    res.ok_200().set_body("sync");
+  });
+  routes.add("GET", "/denied",
+             [&](const request&, response&) -> common::task<> {
+               events.push_back(99);
+               co_return;
+             },
+             [&](const request&) {
+               events.push_back(4);
+               return auth::authentication_result{
+                   auth::authentication_status::kForbidden, {}};
+             });
+  for (const auto path : {"/async", "/sync", "/denied"}) {
+    events.clear();
+    const bool denied = std::string_view(path) == "/denied";
+    const bool asynchronous = std::string_view(path) == "/async";
+    auto parsed = expect_wire(
+        run_request(routes, std::string("GET ") + path +
+                                " HTTP/1.1\r\nHost: local\r\n\r\n"),
+        denied ? 403 : 200, denied ? "" : asynchronous ? "async" : "sync");
+    DOBA_EXPECT_EQUAL(parsed.headers.at("x-trace-1"), "after");
+    DOBA_EXPECT(events ==
+                (std::vector<int>{1, denied ? 4 : asynchronous ? 2 : 3, -1}));
+  }
+}

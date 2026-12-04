@@ -47,7 +47,9 @@
 // /////////////////////////////////////////////////////////////////////////////
 #ifdef _WIN32
 #define _WIN32_DCOM
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 // clang-format off
 #include <winsock2.h>
 #include <mswsock.h>

@@ -89,3 +89,9 @@ $RECYCLE.BIN/
 
 # Documentation authoring dependencies
 docs/node_modules/
+
+# Local reports live outside this repository.
+/tests/security-audit.md
+/tests/qualification/test-audit-*.json
+/tests/qualification/baselines/test-audit-*.json
+/resources/tests/security-audit/

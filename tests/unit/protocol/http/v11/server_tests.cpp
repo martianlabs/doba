@@ -34,6 +34,7 @@
 
 #include "http_server.h"
 #include "../../../../helpers/concurrency.h"
+#include "../../../../helpers/tool_response.h"
 #include "test_helper.h"
 
 namespace {
@@ -443,4 +444,69 @@ DOBA_TEST("server accepts route registration after stop") {
                   });
   value.start();
   DOBA_EXPECT(send_request("GET", "/late").ends_with("\r\n\r\nlate"));
+}
+
+DOBA_TEST("live middleware registration is rejected and works after stop") {
+  http_server<http::request, http::response,
+              router<http::request, http::response>,
+              http::engine<http::request, http::response>, memory_transport>
+      value;
+  value.add_route("GET", "/", [](const http::request&, http::response& res) {
+    res.ok_200().set_body("kept");
+  });
+  unsigned middleware_calls = 0;
+  auto middleware = [&](const http::request&, http::response& res, auto next) {
+    ++middleware_calls;
+    next();
+    res.set_header("X-Registration", "late");
+  };
+  auto register_late = [&] {
+    value.add_route("GET", "/late",
+                    [](const http::request&, http::response& res) {
+                      res.ok_200().set_body("late");
+                    },
+                    martianlabs::doba::protocol::http::middleware_chain{
+                        middleware});
+  };
+  value.start();
+  bool rejected = false;
+  try {
+    register_late();
+  } catch (const std::runtime_error& error) {
+    rejected = std::string_view(error.what()) ==
+               "Cannot add route when the server is running";
+  }
+  DOBA_EXPECT(rejected);
+  auto parsed = [&](std::string_view path) {
+    struct stream {
+      std::string_view remaining;
+      std::string receive(std::size_t count) {
+        auto part = remaining.substr(0, count);
+        remaining.remove_prefix(part.size());
+        return std::string(part);
+      }
+    };
+    const auto wire = send_request("GET", path);
+    stream input{wire};
+    auto result = martianlabs::doba::tests::tools::response(input, true);
+    martianlabs::doba::tests::tools::require(input.remaining.empty(),
+                                           "Trailing registration reply");
+    return result;
+  };
+  const auto kept = parsed("/");
+  DOBA_EXPECT_EQUAL(kept.status, 200);
+  DOBA_EXPECT_EQUAL(kept.body, "kept");
+  const auto missing = parsed("/late");
+  DOBA_EXPECT_EQUAL(missing.status, 404);
+  DOBA_EXPECT(missing.body.empty());
+  DOBA_EXPECT(!missing.headers.contains("x-registration"));
+  DOBA_EXPECT_EQUAL(middleware_calls, 0u);
+  value.stop();
+  register_late();
+  value.start();
+  const auto late = parsed("/late");
+  DOBA_EXPECT_EQUAL(late.status, 200);
+  DOBA_EXPECT_EQUAL(late.body, "late");
+  DOBA_EXPECT_EQUAL(late.headers.at("x-registration"), "late");
+  DOBA_EXPECT_EQUAL(middleware_calls, 1u);
 }

@@ -53,3 +53,7 @@ with TLS enabled. CI checks that with OpenSSL discovery switched off.
 
 These programs check that consuming the package works. Real requests and
 listening sockets belong to the [integration tests](../integration/README.md).
+
+The build also compiles ten public entry headers in separate translation units,
+with no preceding includes. TLS adds four more. This catches missing includes
+that a larger example could hide; it doesn't instantiate every internal template.

@@ -44,11 +44,28 @@ int main(int argc, char** argv) {
       result->tls(certificate, version, alpn, fragmented);
       return result;
     };
-    auto rejected = [&](auto function) {
+    auto rejected = [&](auto function, bool transport_close = false) {
       bool failed = false;
       try {
         function();
-      } catch (const std::exception&) {
+      } catch (const std::system_error& error) {
+#ifdef _WIN32
+        require(transport_close && (error.code().value() == WSAECONNRESET ||
+                                    error.code().value() == WSAECONNABORTED),
+                "Expected peer reset during handshake: " + std::string(error.what()));
+#else
+        require(transport_close && (error.code().value() == ECONNRESET ||
+                                    error.code().value() == ECONNABORTED ||
+                                    error.code().value() == EPIPE),
+                "Expected peer reset during handshake: " + std::string(error.what()));
+#endif
+        failed = true;
+      } catch (const std::exception& error) {
+        const std::string_view message(error.what());
+        require(message.starts_with("TLS handshake rejected:") ||
+                    (transport_close && message == "EOF during TLS handshake") ||
+                    message == "TLS certificate verification failed",
+                "Expected a TLS handshake rejection, not setup/connection failure");
         failed = true;
       }
       require(failed, "TLS rejection control was accepted");
@@ -111,14 +128,18 @@ int main(int argc, char** argv) {
         connection->send("fragmented\n");
         connection->expect("echo:fragmented\n");
       }
-      rejected([&] {
+      {
         peer connection(port);
-        connection.tls({}, 0, "", false);
-      });
-      rejected([&] {
+        rejected([&] { connection.tls({}, 0, "", false); });
+        require(connection.verification_result() != X509_V_OK,
+                "Untrusted peer did not fail certificate verification");
+      }
+      {
         peer connection(port);
-        connection.tls(certificate, 0, "", false, "wrong.invalid");
-      });
+        rejected([&] { connection.tls(certificate, 0, "", false, "wrong.invalid"); });
+        require(connection.verification_result() == X509_V_ERR_HOSTNAME_MISMATCH,
+                "Wrong host did not fail hostname verification");
+      }
       for (int batch = 0; batch < 4; ++batch) {
         std::vector<std::future<void>> exchanges;
         for (int index = 0; index < 8; ++index) {
@@ -129,7 +150,8 @@ int main(int argc, char** argv) {
         for (auto& future : exchanges) future.get();
       }
       for (auto token : {"h2", "unrelated"}) {
-        rejected([&] { connect(port, token); });
+        peer connection(port);
+        rejected([&] { connection.tls(certificate, 0, token); }, true);
       }
       {
         peer bad(port);
@@ -207,7 +229,8 @@ int main(int argc, char** argv) {
         peer first(server.port());
         first.send(std::string("\x16\x03", 2));
         server.child().expect_output("ADMITTED\n");
-        rejected([&] { connect(server.port()); });
+        peer excess(server.port());
+        rejected([&] { excess.tls(certificate); }, true);
       }
       std::unique_ptr<peer> recovered;
       auto deadline = clock::now() + 5s;
@@ -260,7 +283,8 @@ int main(int argc, char** argv) {
     {
       fixture_process server(binary, certificate, key, "echo", 1048576, 17408,
                              1);
-      rejected([&] { connect(server.port()); });
+      peer rejected_peer(server.port());
+      rejected([&] { rejected_peer.tls(certificate); }, true);
       server.stop();
     }
     {

@@ -110,12 +110,18 @@ void check_drain(bool destroy, bool active_callback) {
       transport->stop();
     }
   });
-  const bool waited = stopped.wait_for(150ms) == std::future_status::timeout;
-  bool rejects_connections = true;
-  if (!active_callback) {
+  bool rejects_connections = false;
+  const auto stop_deadline = std::chrono::steady_clock::now() + 5s;
+  do {
     tcpip_client later;
-    rejects_connections = !later.connect(port, 500ms);
-  }
+    if (!later.connect(port, 3s) && later.native_error() == WSAECONNREFUSED) {
+      rejects_connections = true;
+      break;
+    }
+    later.abort();
+    std::this_thread::yield();
+  } while (std::chrono::steady_clock::now() < stop_deadline);
+  const bool waited = stopped.wait_for(0ms) == std::future_status::timeout;
   state->release = true;
   bool intact = true;
   bool closed = true;
@@ -473,16 +479,17 @@ DOBA_TEST("source failure closes after accepted prefix and source bytes") {
     DOBA_EXPECT(client.connect(port));
     DOBA_EXPECT(client.send_all("x"));
     DOBA_EXPECT(wait_count(state->queued, 1));
-    const auto bytes = client.receive_until_close(state->size + 10000, 15s);
-    const std::string error(client.error());
+    const std::string expected = source_error == 1
+                                     ? std::string(state->size, 'A')
+                                     : "A" + std::string(state->size, 'a');
+    const auto bytes = client.receive(expected.size(), 15s);
+    const auto tail = client.receive_until_close(1, 5s);
     client.close();
     transport.stop();
     // A source failure may reset the socket before its prefix drains.
-    DOBA_EXPECT(bytes.has_value() || error == "socket");
+    DOBA_EXPECT(bytes.has_value());
+    DOBA_EXPECT((tail && tail->empty()) || client.connection_reset());
     if (bytes) {
-      const std::string expected = source_error == 1
-                                       ? std::string(state->size, 'A')
-                                       : "A" + std::string(state->size, 'a');
       DOBA_EXPECT_EQUAL(*bytes, expected);
     }
   }
@@ -880,7 +887,8 @@ DOBA_TEST("rejection discards a pending source and later output") {
   DOBA_EXPECT(client.send_all("x"));
   DOBA_EXPECT(wait_count(state->queued, 1));
   const auto bytes = client.receive_until_close(state->size, 5s);
-  DOBA_EXPECT(bytes.has_value() || client.error() == "socket");
+  DOBA_EXPECT((bytes && bytes->empty()) || client.connection_reset());
+  DOBA_EXPECT(client.error() != "timeout");
   client.close();
   transport.stop();
   transport.stop();

@@ -78,5 +78,5 @@ The [public coverage page](../../docs/content/performance/coverage.md) keeps the
 
 Start with missed common ownership/error paths, TCP cleanup/scheduling and TLS
 failures. Check why a path wasn't hit before excluding it. Wider native/TLS and
-filesystem fuzzing, allocation failures and longer stress runs are still on the
-[list](../security-audit.md#prioritized-remaining-work).
+filesystem fuzzing, allocation failures and longer stress runs remain useful
+follow-up work.

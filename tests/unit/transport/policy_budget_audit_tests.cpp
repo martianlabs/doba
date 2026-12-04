@@ -38,29 +38,35 @@
 namespace {
 using martianlabs::doba::common::reader;
 using martianlabs::doba::transport::detail::send_state;
-std::unique_ptr<reader> byte_source() {
-  static const std::string bytes = "x";
-  return std::make_unique<reader>(
-      reader::borrowed(std::as_bytes(std::span(bytes))));
-}
+
 }  // namespace
 
 DOBA_TEST(
     "empty terminal readers release ownership after clear or "
     "failure") {
+  auto owner = std::make_shared<const std::string>("owned");
+  auto byte_source = [&] {
+    return std::make_unique<reader>(reader::shared(
+        owner, std::as_bytes(std::span(*owner))));
+  };
   send_state output(16);
   DOBA_EXPECT(output.push({}, {},
                           std::make_unique<reader>(
-                              reader::borrowed(std::span<const std::byte>{}))));
+                              reader::shared(owner, std::span<const std::byte>{}))));
+  DOBA_EXPECT_EQUAL(owner.use_count(), 2);
   DOBA_EXPECT(!output.push({}, {}, byte_source()));
   DOBA_EXPECT(
       output.fill());  // An empty reader finishes without sending bytes.
+  DOBA_EXPECT_EQUAL(owner.use_count(), 1);
   DOBA_EXPECT(output.push("0123456789abcdef", {}, nullptr));
   output.clear();
+  DOBA_EXPECT_EQUAL(owner.use_count(), 1);
   DOBA_EXPECT(output.push({}, {}, byte_source()));
   output.clear();
+  DOBA_EXPECT_EQUAL(owner.use_count(), 1);
   DOBA_EXPECT(output.push("0123456789abcdef", {}, nullptr));
   output.clear();
+  DOBA_EXPECT_EQUAL(owner.use_count(), 1);
   reader failed(martianlabs::doba::common::filesystem{});
   std::byte byte{};
   failed.read(std::span<std::byte>(&byte, 1));
@@ -68,5 +74,6 @@ DOBA_TEST(
   DOBA_EXPECT(output.push({}, {}, std::make_unique<reader>(std::move(failed))));
   DOBA_EXPECT(!output.fill());
   output.clear();
+  DOBA_EXPECT_EQUAL(owner.use_count(), 1);
   DOBA_EXPECT(output.push("0123456789abcdef", {}, nullptr));
 }

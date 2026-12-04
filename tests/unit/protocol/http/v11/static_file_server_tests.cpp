@@ -126,6 +126,14 @@ std::string file_status(response& value) {
   auto serialized = value.serialize();
   return std::string(serialized.head) + std::string(serialized.body);
 }
+
+struct captured_static_routes {
+  using callback = void (static_file_server::*)(const request&, response&) const;
+  callback get = nullptr;
+  void add(std::string_view method, std::string_view, callback handler) {
+    if (method == "GET") get = handler;
+  }
+};
 }  // namespace
 
 // +===========================================================================+
@@ -1042,5 +1050,73 @@ DOBA_TEST("static cached dates never advertise a future last modified time") {
                            std::chrono::system_clock::now().time_since_epoch())
                            .count();
     DOBA_EXPECT(modified >= before && modified <= after);
+  }
+}
+
+DOBA_TEST("registered static callbacks reject a different mount prefix") {
+  file_directory directory;
+  directory.write("file.txt", "public contents");
+  static_file_server files("/assets", directory.path());
+  captured_static_routes callbacks;
+  files.register_routes(callbacks);
+  DOBA_EXPECT(callbacks.get != nullptr);
+  for (const auto path : {"/assets/file.txt", "/public/file.txt"}) {
+    // Both prefixes have the same length and the suffix exists. Skipping the
+    // prefix guard would expose the canary, rather than accidentally return 404.
+    const std::string wire = std::string("GET ") + path +
+                             " HTTP/1.1\r\nHost: local\r\n\r\n";
+    decoder<request, response> parser;
+    std::string_view input(wire);
+    auto parsed = parser.deserialize(input);
+    DOBA_EXPECT(parsed.code ==
+                martianlabs::doba::protocol::deserialization_status::kSucceeded);
+    DOBA_EXPECT(parsed.request.has_value());
+    response result;
+    (files.*callbacks.get)(*parsed.request, result);
+    const bool mounted = std::string_view(path).starts_with("/assets/");
+    auto serialized = result.serialize();
+    DOBA_EXPECT(serialized.head.starts_with(
+        mounted ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 404 Not Found\r\n"));
+    std::string body(serialized.body);
+    if (serialized.source) {
+      serialized.source->read_all(body);
+      DOBA_EXPECT(serialized.source->eof() && !serialized.source->failed());
+    }
+    DOBA_EXPECT_EQUAL(body, mounted ? "public contents" : "");
+    DOBA_EXPECT_EQUAL(result.get_header("Content-Length").second,
+                      std::to_string(body.size()));
+  }
+}
+
+DOBA_TEST("missing SPA fallback returns 404 and recovers after publication") {
+  for (bool cached : {false, true}) {
+    file_directory directory;
+    directory.write("fallback.html", "initial");
+    router<request, response> routes;
+    routes.add_controller<static_file_server>(
+        "/", directory.path(),
+        static_file_policies{
+            .cache = cached ? std::make_shared<static_file_cache>() : nullptr,
+            .spa_fallback = "fallback.html"});
+    for (unsigned phase = 0; phase < 3; ++phase) {
+      if (phase == 1) {
+        DOBA_EXPECT(fs::remove(directory.path() / "fallback.html"));
+      } else if (phase == 2) {
+        directory.write("fallback.html", "recovered");
+      }
+      auto reply = file_request(routes, "GET", "/missing");
+      auto wire = reply.serialize();
+      const auto expected = phase == 0 ? "initial" : phase == 1 ? "" : "recovered";
+      DOBA_EXPECT(wire.head.starts_with(phase == 1 ? "HTTP/1.1 404 Not Found\r\n"
+                                                   : "HTTP/1.1 200 OK\r\n"));
+      std::string body(wire.body);
+      if (wire.source) {
+        wire.source->read_all(body);
+        DOBA_EXPECT(wire.source->eof() && !wire.source->failed());
+      }
+      DOBA_EXPECT_EQUAL(body, expected);
+      DOBA_EXPECT_EQUAL(reply.get_header("Content-Length").second,
+                        std::to_string(std::string_view(expected).size()));
+    }
   }
 }

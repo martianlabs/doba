@@ -84,6 +84,7 @@ class processing_session {
       check(!closed_);
       if (result == 1) {
         check(SSL_get_verify_result(client_.get()) == X509_V_OK);
+        check(SSL_version(client_.get()) == version);
         return;
       }
     }
