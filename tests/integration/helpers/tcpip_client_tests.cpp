@@ -126,7 +126,8 @@ DOBA_TEST("client bounds receive until close despite progress") {
   DOBA_EXPECT(sent.load() >= 2);
   DOBA_EXPECT(reads.size() >= 2);
   DOBA_EXPECT(reads.front() - started < std::chrono::milliseconds(200));
-  DOBA_EXPECT(reads.back() - started < std::chrono::milliseconds(250));
+  // The thread may be descheduled between recv and its progress observer.
+  // Bound the complete operation below, not the timestamp of its last callback.
   DOBA_EXPECT(!result.has_value());
   DOBA_EXPECT_EQUAL(client.error(), "timeout");
   DOBA_EXPECT(elapsed >= std::chrono::milliseconds(200));
