@@ -116,6 +116,6 @@ reports, timeouts and cleanup in the [unit](unit/README.md#the-runner-gets-check
 and [integration](integration/README.md#when-a-test-goes-wrong) runners.
 
 Looking for a particular answer? See [what CI runs](ci-inventory.md),
-[release checks](qualification/README.md), [policy tests](qualification/POLICIES.md)
-or [what the test review found](security-audit.md). Passing runs are useful
-evidence; they can't promise that every bug is gone.
+[release checks](qualification/README.md) or
+[policy tests](qualification/POLICIES.md). Passing runs are useful evidence;
+they can't promise that every bug is gone.

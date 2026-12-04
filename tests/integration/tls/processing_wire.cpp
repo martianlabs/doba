@@ -62,28 +62,29 @@ int main(int argc, char** argv) {
           connection.tls(argv[2], version, "http/1.1");
           connection.send(request("/hello") + request("/fail"));
           expect_response(connection, 200, "hello");
-          require(response(connection).status == 500, "Missing async failure");
+          expect_response(connection, 500, "Internal Server Error");
+          require(connection.receive(1).empty(), "Async failure did not close");
         }
         peer slow(server.port());
         slow.tls(argv[2], version, "http/1.1");
         slow.send(request("/sleep"));
         peer fast(server.port());
         fast.tls(argv[2], version, "http/1.1");
-        auto state_until = [&](const std::string& suffix) {
+        auto state_until = [&](const std::string& expected) {
           auto deadline = clock::now() + 5s;
           for (;;) {
             fast.send(request("/state"));
             auto state = response(fast);
             require(state.status == 200, "Invalid async state response");
-            if (state.body.ends_with(suffix)) break;
+            if (state.body == expected) break;
             require(clock::now() < deadline, "Async state did not progress");
           }
         };
-        state_until(":1");
+        state_until("4:3:1");
         fast.send(request("/hello"));
         expect_response(fast, 200, "hello");
         slow.close();
-        state_until(":0");
+        state_until("4:3:0");
         server.stop();
       }
       {
@@ -97,7 +98,9 @@ int main(int argc, char** argv) {
           auto deadline = clock::now() + 5s;
           for (;;) {
             fast.send(request("/state"));
-            if (response(fast).body.ends_with(":1")) break;
+            const auto state = response(fast);
+            require(state.status == 200, "Sleeping state status changed");
+            if (state.body == "1:0:1") break;
             require(clock::now() < deadline, "Sleeping frame not observed");
           }
         }

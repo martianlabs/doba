@@ -27,7 +27,7 @@ endif()
 string(CONCAT configuration_pattern
   "^(CMAKE_BUILD_TYPE|CMAKE_CXX_COMPILER|CMAKE_CXX_FLAGS[^:]*|"
   "CMAKE_EXE_LINKER_FLAGS[^:]*|DOBA_ENABLE_TLS|DOBA_ENABLE_STRICT_WARNINGS|"
-  "DOBA_BUILD_EXAMPLES):")
+  "DOBA_BUILD_EXAMPLES|DOBA_HTTPARENA_FULL):")
 file(STRINGS "${DOBA_CI_BUILD_DIR}/CMakeCache.txt" configuration
   REGEX "${configuration_pattern}")
 string(REPLACE ";" "\n" configuration "${configuration}")
@@ -135,7 +135,8 @@ if(NOT WIN32)
   foreach(required IN ITEMS doba_unit_tests doba_integration_tests
       doba_test_diagnostics_tests doba_stream_integrity_tests
       doba_qualification_tests doba_http_policy_tests doba_transport_policy_tests
-      doba_security_model_tests
+      doba_security_model_tests doba_resource_contract_tests
+      doba_common_resource_tests doba_signaler_contract_tests
       doba_linux_transport_tests doba_linux_accept_error_tests
       doba_linux_processing_tests doba_httparena_tests)
     if(NOT registered MATCHES "Test +#[0-9]+: ${required}(\n|$)")
@@ -158,11 +159,12 @@ if(WIN32)
       "Test +#[0-9]+: doba_windows_lifecycle_tests(\n|$)")
     message(FATAL_ERROR "Missing Windows socket lifecycle fault tests")
   endif()
-  foreach(required IN ITEMS doba_windows_processing_tests doba_httparena_tests
+  foreach(required IN ITEMS doba_windows_processing_tests
       doba_network_fault_tests
       doba_test_diagnostics_tests doba_stream_integrity_tests
       doba_qualification_tests doba_http_policy_tests doba_transport_policy_tests
-      doba_security_model_tests)
+      doba_security_model_tests doba_resource_contract_tests
+      doba_common_resource_tests doba_signaler_contract_tests)
     if(NOT registered MATCHES "Test +#[0-9]+: ${required}(\n|$)")
       message(FATAL_ERROR "Missing registered Windows test: ${required}")
     endif()
@@ -190,7 +192,7 @@ if(DOBA_CI_REQUIRE_TLS)
     COMMAND "${CMAKE_CTEST_COMMAND}" --test-dir "${DOBA_CI_BUILD_DIR}" -N
     OUTPUT_VARIABLE registered COMMAND_ERROR_IS_FATAL ANY)
   set(required_tls doba_tls_tests doba_tls_core_tests
-      doba_tls_configuration_tests
+      doba_tls_configuration_tests doba_tls_middleware_tests
       doba_tls_processing_tests doba_tls_processing_wire_tests)
   if(configuration MATCHES "DOBA_BUILD_EXAMPLES:BOOL=ON(\n|$)")
     list(APPEND required_tls doba_tls_examples_tests)

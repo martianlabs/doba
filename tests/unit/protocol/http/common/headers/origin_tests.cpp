@@ -42,6 +42,10 @@ DOBA_TEST("check accepts valid values") {
       "http://example.com:80",
       "https://a.example https://b.example",
       "https://[2001:db8::1]",
+      "https://",
+      "https://host:",
+      "https://:0",
+      "https://host:999999999999999999999999999999999",
   };
   for (const auto source : cases) {
     DOBA_EXPECT(origin::check(source));
@@ -126,5 +130,15 @@ DOBA_TEST("check rejects serialized origin alternatives") {
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
     DOBA_EXPECT(!origin::check(source));
+  }
+  for (const auto invalid : {"null", "not-an-origin", "https://user@host",
+                             "https://host/path", "https://host:abc"}) {
+    for (const auto& value : {
+             std::string(invalid) + " https://second https://third",
+             "https://first " + std::string(invalid) + " https://third",
+             "https://first https://second " + std::string(invalid)}) {
+      martianlabs::doba::tests::unit::test_helper::set_context(value);
+      DOBA_EXPECT(!origin::check(value));
+    }
   }
 }

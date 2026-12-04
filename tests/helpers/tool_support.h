@@ -146,7 +146,7 @@ inline void clean_diagnostics(const std::string& text) {
       "(?:ERROR|WARNING|SUMMARY|FATAL):\\s*"
       "(?:Address|Leak|Memory|Thread|UndefinedBehavior)Sanitizer|"
       "(?:Address|Leak|Memory|Thread|UndefinedBehavior)Sanitizer:"
-      "\\s*(?:DEADLYSIGNAL|reported [0-9]+ warnings)|runtime error:");
+      "\\s*(?:DEADLYSIGNAL|CHECK failed|reported [0-9]+ warnings)|runtime error:");
   require(!std::regex_search(text, report),
           "Sanitizer diagnostic in child process:\n" + text);
 }

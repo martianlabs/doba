@@ -106,7 +106,7 @@ DOBA_TEST("filesystem distinguishes empty missing directories and escapes") {
 // +===========================================================================+
 // | [>] filesystem ownership moves                              ( test-case ) |
 // +---------------------------------------------------------------------------+
-DOBA_TEST("filesystem moves preserve position and release prior resources") {
+DOBA_TEST("filesystem moves preserve position and invalidate moved sources") {
   static_assert(!std::is_copy_constructible_v<filesystem>);
   static_assert(!std::is_copy_assignable_v<filesystem>);
   static_assert(std::is_nothrow_move_constructible_v<filesystem>);

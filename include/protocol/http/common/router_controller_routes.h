@@ -41,7 +41,7 @@ namespace martianlabs::doba::protocol::http {
 // | [>] router                                        ( forward-declaration ) |
 // +---------------------------------------------------------------------------+
 // /////////////////////////////////////////////////////////////////////////////
-template <typename RQty, typename RSty>
+template <typename RQty, typename RSty, typename MWty = middleware_chain<>>
 class router;
 
 namespace detail {
@@ -58,7 +58,8 @@ namespace detail {
 // |   CTty - controller being registered                                      |
 // +---------------------------------------------------------------------------+
 // /////////////////////////////////////////////////////////////////////////////
-template <typename RQty, typename RSty, typename CTty>
+template <typename RQty, typename RSty, typename CTty,
+          typename ROty = router<RQty, RSty>>
 class router_controller_routes {
  public:
   // +=========================================================================+
@@ -82,11 +83,22 @@ class router_controller_routes {
   template <typename Mty>
     requires std::is_member_function_pointer_v<Mty>
   void add(std::string_view method, std::string_view route, Mty member) {
+    registrations_.emplace_back([method = std::string(method),
+                                 route = std::string(route),
+                                 handler = router_handler_signature<Mty>::bind(
+                                     instance_, member)](ROty& target) mutable {
+      target.add(method, route, std::move(handler));
+    });
+  }
+  template <typename Mty, typename... MWty>
+    requires std::is_member_function_pointer_v<Mty>
+  void add(std::string_view method, std::string_view route, Mty member,
+           middleware_chain<MWty...> middleware) {
     registrations_.emplace_back(
         [method = std::string(method), route = std::string(route),
-         handler = router_handler_signature<Mty>::bind(instance_, member)](
-            router<RQty, RSty>& target) mutable {
-          target.add(method, route, std::move(handler));
+         handler = router_handler_signature<Mty>::bind(instance_, member),
+         middleware = std::move(middleware)](ROty& target) mutable {
+          target.add(method, route, std::move(handler), std::move(middleware));
         });
   }
   // +=========================================================================+
@@ -101,7 +113,7 @@ class router_controller_routes {
   // | Adds the saved routes in order, moving their handlers into target.      |
   // | Call once; the router handles rollback if a registration throws.        |
   // +-------------------------------------------------------------------------+
-  void apply(router<RQty, RSty>& target) {
+  void apply(ROty& target) {
     for (auto& register_route : registrations_) register_route(target);
   }
 
@@ -112,7 +124,7 @@ class router_controller_routes {
   // | Shared controller and pending route registrations.                      |
   // +-------------------------------------------------------------------------+
   std::shared_ptr<CTty> instance_;
-  std::vector<std::function<void(router<RQty, RSty>&)>> registrations_;
+  std::vector<std::function<void(ROty&)>> registrations_;
 };
 }  // namespace detail
 }  // namespace martianlabs::doba::protocol::http

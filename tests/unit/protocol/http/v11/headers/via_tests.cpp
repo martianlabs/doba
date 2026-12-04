@@ -53,10 +53,18 @@ DOBA_TEST("check parses via members") {
   parsed_via_list bounded;
   DOBA_EXPECT(via::check(std::string_view(padded).substr(1, 16), bounded));
   DOBA_EXPECT_EQUAL(bounded.elements.size(), 1u);
+  DOBA_EXPECT_EQUAL(bounded.elements[0].received_protocol, "1.1");
+  DOBA_EXPECT_EQUAL(bounded.elements[0].received_by, "proxy");
+  DOBA_EXPECT_EQUAL(bounded.elements[0].comment, "(edge)");
   parsed_via_list empty;
   DOBA_EXPECT(via::check("", empty));
+  DOBA_EXPECT(empty.elements.empty());
   parsed_via_list empty_port;
   DOBA_EXPECT(via::check("1.1 proxy:", empty_port));
+  DOBA_EXPECT_EQUAL(empty_port.elements.size(), 1u);
+  DOBA_EXPECT_EQUAL(empty_port.elements[0].received_protocol, "1.1");
+  DOBA_EXPECT_EQUAL(empty_port.elements[0].received_by, "proxy:");
+  DOBA_EXPECT(empty_port.elements[0].comment.empty());
 }
 
 // +===========================================================================+

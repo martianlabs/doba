@@ -72,6 +72,29 @@ target_link_libraries(
   martianlabs::doba
 )
 
+# Each public entry header gets a translation unit with no preceding includes.
+# Generate these in the build tree so no extra test category is needed.
+set(_public_headers contracts.h http_server.h platform.h server.h version.h
+  common/hash_map.h common/hash_set.h common/reader.h common/filesystem.h
+  protocol/http/v11/static_file_server.h)
+if(DOBA_PACKAGE_USE_TLS)
+  list(APPEND _public_headers https_server.h transport/tls.h
+    transport/tls_configuration.h transport/tls_policies.h)
+endif()
+set(_header_sources)
+foreach(_header IN LISTS _public_headers)
+  string(REPLACE "/" "_" _stem "${_header}")
+  set(_source "${CMAKE_CURRENT_BINARY_DIR}/headers/${_stem}.cpp")
+  file(GENERATE OUTPUT "${_source}" CONTENT "#include \"${_header}\"\n")
+  list(APPEND _header_sources "${_source}")
+endforeach()
+add_library(doba_package_headers OBJECT ${_header_sources})
+if(DOBA_PACKAGE_USE_TLS)
+  target_link_libraries(doba_package_headers PRIVATE martianlabs::doba_tls)
+else()
+  target_link_libraries(doba_package_headers PRIVATE martianlabs::doba)
+endif()
+
 if(DOBA_PACKAGE_USE_TLS)
   add_executable(doba_tls_consumer tls_consumer.cpp)
   target_link_libraries(doba_tls_consumer PRIVATE martianlabs::doba_tls)

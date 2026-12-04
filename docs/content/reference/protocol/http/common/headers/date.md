@@ -1,0 +1,26 @@
+<a id="date"></a>
+
+# date
+
+
+
+**Header:** [include/protocol/http/common/headers/date.h](../../../../../../../include/protocol/http/common/headers/date.h)
+
+Checks the spelling and layout of IMF-fixdate, obsolete RFC 850, or asctime dates. Day/month names and `GMT` are case-sensitive. Numeric fields are checked as digits only: calendar validity, time ranges, and agreement with the weekday are not checked.
+
+<a id="api"></a>
+<a id="type-date"></a>
+
+## date
+
+Stateless checker in `martianlabs::doba::protocol::http::headers`.
+
+<a id="method-check"></a>
+
+## check
+
+```cpp
+static constexpr bool check(std::string_view v);
+```
+
+Returns `true` when the supplied value passes the checks above, otherwise `false`. The checker borrows the text for the call and does not retain or modify it.

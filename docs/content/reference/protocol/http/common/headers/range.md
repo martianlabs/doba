@@ -1,0 +1,26 @@
+<a id="range"></a>
+
+# range
+
+
+
+**Header:** [include/protocol/http/common/headers/range.h](../../../../../../../include/protocol/http/common/headers/range.h)
+
+Requires `unit=` followed by at least one nonempty comma-separated range. For case-insensitive `bytes`, accepts `first-last`, `first-`, or `-suffix`; other units also accept visible non-comma text. It does not convert numbers, check overflow/order, or compare ranges with a file size.
+
+<a id="api"></a>
+<a id="type-range"></a>
+
+## range
+
+Stateless checker in `martianlabs::doba::protocol::http::headers`.
+
+<a id="method-check"></a>
+
+## check
+
+```cpp
+static constexpr bool check(std::string_view sv);
+```
+
+Returns `true` when the supplied value passes the checks above, otherwise `false`. The checker borrows the text for the call and does not retain or modify it.

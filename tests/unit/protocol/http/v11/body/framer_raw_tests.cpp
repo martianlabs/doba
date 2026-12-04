@@ -22,6 +22,7 @@
 // implied. See the License for the specific language governing
 // permissions and limitations under the License.
 
+#include <algorithm>
 #include <cstddef>
 #include <span>
 #include <string>
@@ -58,6 +59,12 @@ DOBA_TEST("consumes exactly content length across every split") {
     framer_raw value(length);
     const auto first = value.consume(bytes(source.substr(0, split)));
     const auto second = value.consume(bytes(source.substr(split)));
+    DOBA_EXPECT_EQUAL(first.consumed, std::min(split, length));
+    DOBA_EXPECT(first.consumed <= split);
+    DOBA_EXPECT_EQUAL(first.complete, split >= length);
+    DOBA_EXPECT_EQUAL(second.consumed, length - first.consumed);
+    DOBA_EXPECT(second.consumed <= source.size() - split);
+    DOBA_EXPECT(second.complete);
     DOBA_EXPECT_EQUAL(first.consumed + second.consumed, length);
     DOBA_EXPECT(second.complete || first.complete);
     DOBA_EXPECT(!first.has_error);

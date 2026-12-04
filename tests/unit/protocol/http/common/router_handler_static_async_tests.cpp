@@ -50,11 +50,15 @@ DOBA_TEST("asynchronous static alias accepts a coroutine") {
                                                router_empty_response>,
                    std::function<task<void>(const router_empty_request&,
                                             router_empty_response&)>>);
-  bool invoked = false;
+  int calls = 0;
+  const router_empty_request* seen_request = nullptr;
+  router_empty_response* seen_response = nullptr;
   router_handler_static_async<router_empty_request, router_empty_response>
-      handler = [&invoked](const router_empty_request&,
-                           router_empty_response&) -> task<void> {
-    invoked = true;
+      handler = [&](const router_empty_request& req,
+                    router_empty_response& res) -> task<void> {
+    calls++;
+    seen_request = &req;
+    seen_response = &res;
     co_return;
   };
   router_empty_request req;
@@ -63,5 +67,7 @@ DOBA_TEST("asynchronous static alias accepts a coroutine") {
   DOBA_EXPECT(work.resume());
   DOBA_EXPECT(work.done());
   DOBA_EXPECT(!work.error());
-  DOBA_EXPECT(invoked);
+  DOBA_EXPECT_EQUAL(calls, 1);
+  DOBA_EXPECT(seen_request == &req);
+  DOBA_EXPECT(seen_response == &res);
 }

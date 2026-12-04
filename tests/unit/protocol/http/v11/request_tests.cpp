@@ -97,6 +97,7 @@ DOBA_TEST("request exposes decoded components") {
     DOBA_EXPECT(value.exist_header("X-TEST"));
     DOBA_EXPECT(!value.exist_header("Missing"));
     DOBA_EXPECT_EQUAL(value.get_query_parameters_length(), 1);
+    DOBA_EXPECT_EQUAL(value.get_query_parameter(0).first, "x");
     DOBA_EXPECT_EQUAL(value.get_query_parameter(0).second, "1");
     DOBA_EXPECT(value.get_query_parameter("x").has_value());
     DOBA_EXPECT(!value.get_query_parameter("X").has_value());
@@ -133,7 +134,9 @@ DOBA_TEST("cookie accessors preserve order values and exact names") {
       "GET / HTTP/1.1\r\nHost: a\r\n"
       "Cookie: a=1; b=two=2; empty=\r\n\r\n",
       [](const request& value) {
+        DOBA_EXPECT(value.get_cookie("a").has_value());
         DOBA_EXPECT_EQUAL(*value.get_cookie("a"), "1");
+        DOBA_EXPECT(value.get_cookie("b").has_value());
         DOBA_EXPECT_EQUAL(*value.get_cookie("b"), "two=2");
         DOBA_EXPECT(value.get_cookie("empty").has_value());
         DOBA_EXPECT(value.get_cookie("empty")->empty());
@@ -202,10 +205,29 @@ DOBA_TEST("raw and chunked requests expose decoded payload") {
 // | [>] body reader can remain unread                           ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("body reader can remain unread") {
-  with_request(
-      "POST / HTTP/1.1\r\nHost: a\r\n"
-      "Transfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n",
-      [](const request& value) { DOBA_EXPECT(value.has_body_reader()); });
+  std::optional<request> retained;
+  {
+    const std::string wire =
+        "POST / HTTP/1.1\r\nHost: a\r\n"
+        "Transfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n";
+    decoder<request, response> value;
+    std::string_view input(wire);
+    auto result = value.deserialize(input);
+    DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+    DOBA_EXPECT(result.request.has_value());
+    result.request->make_owned();
+    retained.emplace(std::move(*result.request));
+  }
+  DOBA_EXPECT(retained.has_value());
+  DOBA_EXPECT(retained->has_body_reader());
+  DOBA_EXPECT(retained->get_body_reader() != nullptr);
+  std::array<std::byte, 8> bytes{};
+  const auto state = retained->get_body_reader()->read(bytes);
+  DOBA_EXPECT(!state.has_error);
+  DOBA_EXPECT(state.complete);
+  DOBA_EXPECT_EQUAL(state.produced, 3U);
+  DOBA_EXPECT_EQUAL(
+      std::string_view(reinterpret_cast<const char*>(bytes.data()), 3), "abc");
 }
 
 // +===========================================================================+
@@ -227,6 +249,7 @@ DOBA_TEST("owned request views remain valid when transport input changes") {
   DOBA_EXPECT_EQUAL(decoded.get_absolute_path(), "/");
   DOBA_EXPECT_EQUAL(decoded.get_header("Host").second, "example.com");
   DOBA_EXPECT_EQUAL(decoded.get_header("X").second, "y");
+  DOBA_EXPECT(decoded.get_query_parameter("name").has_value());
   DOBA_EXPECT_EQUAL(decoded.get_query_parameter("name")->second, "value");
 }
 
@@ -240,8 +263,10 @@ DOBA_TEST("absolute authority views are available in callback") {
       [](const request& value) {
         DOBA_EXPECT_EQUAL(value.get_absolute_path(), "/a%2F/b");
         DOBA_EXPECT_EQUAL(value.get_target(), target::kAbsoluteForm);
+        DOBA_EXPECT_EQUAL(value.get_headers_length(), 2U);
         DOBA_EXPECT_EQUAL(value.get_header(1).first, "X-Tail");
         DOBA_EXPECT_EQUAL(value.get_header(1).second, "preserved");
+        DOBA_EXPECT(value.get_query_parameter("key").has_value());
         DOBA_EXPECT_EQUAL(value.get_query_parameter("key")->second,
                           "unchanged");
         DOBA_EXPECT_EQUAL(value.get_host(), "source.example");
@@ -262,7 +287,9 @@ DOBA_TEST("duplicate cookies retain the first exact name") {
       "GET / HTTP/1.1\r\nHost: a\r\n"
       "Cookie: sid=first; SID=upper; sid=last\r\n\r\n",
       [](const request& value) {
+        DOBA_EXPECT(value.get_cookie("sid").has_value());
         DOBA_EXPECT_EQUAL(*value.get_cookie("sid"), "first");
+        DOBA_EXPECT(value.get_cookie("SID").has_value());
         DOBA_EXPECT_EQUAL(*value.get_cookie("SID"), "upper");
         const auto cookies = value.get_cookies();
         DOBA_EXPECT_EQUAL(cookies.size(), 3);
@@ -304,6 +331,7 @@ DOBA_TEST("decoded path outlives caller storage") {
     retained.emplace(request::from("GET", path, target::kOriginForm, {}, {}, {},
                                    {}, {}, {}, {}, {}, false, {}));
   }
+  DOBA_EXPECT(retained.has_value());
   DOBA_EXPECT_EQUAL(retained->get_absolute_path(), "/a b");
 }
 
@@ -318,20 +346,30 @@ DOBA_TEST("request factory copies fields and borrowed body bytes") {
     retained.emplace(request::from(method, path, target::kOriginForm,
                                    {{name, value}}, {{key, value}}, host, {},
                                    {}, {}, {}, {}, false, std::move(body)));
+    name.assign(name.size(), '!');
+    key.assign(key.size(), '!');
+    host.assign(host.size(), '!');
     method.assign(method.size(), '!');
     path.assign(path.size(), '!');
     value.assign(value.size(), '!');
     payload.assign(payload.size(), '!');
   }
+  DOBA_EXPECT(retained.has_value());
   auto moved = std::move(*retained);
   retained.reset();
   DOBA_EXPECT_EQUAL(moved.get_method(), "POST");
   DOBA_EXPECT_EQUAL(moved.get_absolute_path(), "/plain");
   DOBA_EXPECT_EQUAL(moved.get_host(), "example");
   DOBA_EXPECT_EQUAL(moved.get_header("X-Key").second, "value");
+  DOBA_EXPECT(moved.get_query_parameter("query").has_value());
   DOBA_EXPECT_EQUAL(moved.get_query_parameter("query")->second, "value");
   std::array<std::byte, 7> bytes{};
-  DOBA_EXPECT(moved.get_body_reader()->read(bytes).complete);
+  DOBA_EXPECT(moved.has_body_reader());
+  DOBA_EXPECT(moved.get_body_reader() != nullptr);
+  const auto body_state = moved.get_body_reader()->read(bytes);
+  DOBA_EXPECT(body_state.complete);
+  DOBA_EXPECT(!body_state.has_error);
+  DOBA_EXPECT_EQUAL(body_state.produced, bytes.size());
   DOBA_EXPECT_EQUAL(
       std::string_view(reinterpret_cast<const char*>(bytes.data()),
                        bytes.size()),
@@ -348,6 +386,9 @@ DOBA_TEST("making a request owned preserves partial body reader progress") {
     std::string_view input(wire);
     auto result = value.deserialize(input);
     DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+    DOBA_EXPECT(result.request.has_value());
+    DOBA_EXPECT(result.request->has_body_reader());
+    DOBA_EXPECT(result.request->get_body_reader() != nullptr);
     std::array<std::byte, 1> first{};
     DOBA_EXPECT_EQUAL(result.request->get_body_reader()->read(first).produced,
                       1U);

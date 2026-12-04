@@ -80,6 +80,13 @@ static_assert(!contracts::response<int>);
 constexpr std::size_t receive_capacity = 5120;
 constexpr std::size_t max_query_parameters = 128;
 
+std::string binary_payload(std::size_t size) {
+  std::string bytes(size, '\0');
+  for (std::size_t i = 0; i < size; ++i)
+    bytes[i] = static_cast<char>(i % 256);
+  return bytes;
+}
+
 // /////////////////////////////////////////////////////////////////////////////
 // +---------------------------------------------------------------------------+
 // | [>] decoder_input                                              ( struct ) |
@@ -106,6 +113,15 @@ struct decoder_input {
     request_seen = false;
     std::string_view remaining(input);
     auto result = decoder.deserialize(remaining);
+    if ((result.code == deserialization_status::kSucceeded) !=
+        result.request.has_value()) {
+      throw std::runtime_error("Decoder status and request disagree");
+    }
+    if (remaining.size() > input.size() ||
+        (!remaining.empty() &&
+         remaining.data() != input.data() + input.size() - remaining.size())) {
+      throw std::runtime_error("Decoder remainder is not an input suffix");
+    }
     // Returned requests may outlive the next decode call.
     if (result.request) result.request->make_owned();
     input.erase(0, input.size() - remaining.size());
@@ -216,6 +232,7 @@ void check_header(std::string_view name, std::string_view field_value,
       const auto result = value.decode();
       if (accepted) {
         DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+        DOBA_EXPECT(result.request.has_value());
         DOBA_EXPECT(value.request_seen);
       } else {
         DOBA_EXPECT_EQUAL(result.code, deserialization_status::kInvalidSource);
@@ -226,6 +243,29 @@ void check_header(std::string_view name, std::string_view field_value,
 }
 }  // namespace
 
+DOBA_TEST("decoder fixture dispatches completed requests exactly once") {
+  constexpr std::string_view source =
+      "GET /fixture HTTP/1.1\r\nHost: fixture\r\nX-Probe: yes\r\n\r\n";
+  decoder_input value;
+  std::size_t calls = 0;
+  value.on_request = [&](const request& decoded) {
+    ++calls;
+    DOBA_EXPECT_EQUAL(decoded.get_absolute_path(), "/fixture");
+    DOBA_EXPECT_EQUAL(decoded.get_header("X-Probe").second, "yes");
+  };
+  DOBA_EXPECT_EQUAL(value.append(source.substr(0, source.size() - 1)),
+                    source.size() - 1);
+  DOBA_EXPECT_EQUAL(value.decode().code,
+                    deserialization_status::kMoreBytesNeeded);
+  DOBA_EXPECT_EQUAL(calls, 0);
+  DOBA_EXPECT_EQUAL(value.append(source.substr(source.size() - 1)), 1);
+  DOBA_EXPECT_EQUAL(value.decode().code, deserialization_status::kSucceeded);
+  DOBA_EXPECT_EQUAL(calls, 1);
+  DOBA_EXPECT_EQUAL(value.decode().code,
+                    deserialization_status::kMoreBytesNeeded);
+  DOBA_EXPECT_EQUAL(calls, 1);
+}
+
 DOBA_TEST("owned storage keeps a request valid across decoder reuse") {
   decoder_input value;
   const std::string first =
@@ -235,17 +275,22 @@ DOBA_TEST("owned storage keeps a request valid across decoder reuse") {
   DOBA_EXPECT_EQUAL(value.append(first), first.size());
   auto original = value.decode();
   DOBA_EXPECT_EQUAL(original.code, deserialization_status::kSucceeded);
+  DOBA_EXPECT(original.request.has_value());
   const std::string second = "GET /second HTTP/1.1\r\nHost: next\r\n\r\n";
   DOBA_EXPECT_EQUAL(value.append(second), second.size());
   auto following = value.decode();
   DOBA_EXPECT_EQUAL(following.code, deserialization_status::kSucceeded);
+  DOBA_EXPECT(following.request.has_value());
   DOBA_EXPECT_EQUAL(following.request->get_absolute_path(), "/second");
   DOBA_EXPECT_EQUAL(original.request->get_absolute_path(), "/first");
   DOBA_EXPECT_EQUAL(original.request->get_header("X-Id").second, "retained");
+  DOBA_EXPECT(original.request->get_query_parameter("token").has_value());
   DOBA_EXPECT_EQUAL(original.request->get_query_parameter("token")->second,
                     "old");
   std::array<std::byte, 4> output{};
+  DOBA_EXPECT(original.request->has_body_reader());
   const auto state = original.request->get_body_reader()->read(output);
+  DOBA_EXPECT(!state.has_error);
   DOBA_EXPECT(state.complete);
   DOBA_EXPECT_EQUAL(state.produced, 4U);
   DOBA_EXPECT_EQUAL(
@@ -255,7 +300,9 @@ DOBA_TEST("owned storage keeps a request valid across decoder reuse") {
 
 DOBA_TEST("detached request keeps a spilled body readable") {
   decoder_input value;
-  const std::string body(16 * 1024 + 1, 'x');
+  std::string body(policies::kDefaultRequestBodyMemoryThreshold + 1, '\0');
+  for (std::size_t i = 0; i < body.size(); ++i)
+    body[i] = static_cast<char>(i % 251);
   const std::string head =
       "POST /spilled HTTP/1.1\r\nHost: localhost\r\nContent-Length: " +
       std::to_string(body.size()) + "\r\n\r\n";
@@ -272,11 +319,14 @@ DOBA_TEST("detached request keeps a spilled body readable") {
   DOBA_EXPECT_EQUAL(value.append(next), next.size());
   DOBA_EXPECT_EQUAL(value.decode().code, deserialization_status::kSucceeded);
   std::vector<std::byte> output(body.size());
+  DOBA_EXPECT(held->has_body_reader());
   const auto state = held->get_body_reader()->read(output);
+  DOBA_EXPECT(!state.has_error);
   DOBA_EXPECT(state.complete);
   DOBA_EXPECT_EQUAL(state.produced, body.size());
-  DOBA_EXPECT_EQUAL(output.front(), std::byte{'x'});
-  DOBA_EXPECT_EQUAL(output.back(), std::byte{'x'});
+  DOBA_EXPECT_EQUAL(
+      std::string_view(reinterpret_cast<const char*>(output.data()), output.size()),
+      body);
 }
 
 // +===========================================================================+
@@ -404,6 +454,14 @@ DOBA_TEST("header field count is bounded only by head size") {
   value_input = std::string_view(head.data(), head.size());
   const auto result = value.deserialize(value_input);
   DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+  DOBA_EXPECT(result.request.has_value());
+  DOBA_EXPECT_EQUAL(result.request->get_headers_length(), fields + 1);
+  for (std::size_t i = 0; i < fields; ++i) {
+    const auto number = std::to_string(i % 1000);
+    const auto name = "X" + number + std::string(4 - number.size(), 'x');
+    DOBA_EXPECT(result.request->exist_header(name));
+    DOBA_EXPECT(result.request->get_header(name).second.empty());
+  }
 }
 
 // +===========================================================================+
@@ -413,7 +471,7 @@ DOBA_TEST("request body spans default receive buffers") {
   constexpr std::size_t capacity = policies::kDefaultMaxRequestHeadSize;
   const std::string head =
       "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 4097\r\n\r\n";
-  const std::string body(capacity + 1, 'x');
+  const std::string body = binary_payload(capacity + 1);
   const std::size_t first_body_size = capacity - head.size();
   const std::string first = head + body.substr(0, first_body_size);
   decoder<request, response> value;
@@ -428,6 +486,15 @@ DOBA_TEST("request body spans default receive buffers") {
   result = value.deserialize(value_input);
   DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
   DOBA_EXPECT(result.request.has_value());
+  DOBA_EXPECT(result.request->has_body_reader());
+  std::vector<std::byte> output(body.size());
+  const auto state = result.request->get_body_reader()->read(output);
+  DOBA_EXPECT(!state.has_error);
+  DOBA_EXPECT(state.complete);
+  DOBA_EXPECT_EQUAL(state.produced, body.size());
+  DOBA_EXPECT_EQUAL(
+      std::string_view(reinterpret_cast<const char*>(output.data()), output.size()),
+      body);
 }
 
 // +===========================================================================+
@@ -454,6 +521,7 @@ DOBA_TEST("parses every supported request target form") {
     DOBA_EXPECT_EQUAL(accumulate(value, test.source), test.source.size());
     const auto result = value.decode();
     DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+    DOBA_EXPECT(result.request.has_value());
     DOBA_EXPECT(value.request_seen);
   }
 }
@@ -470,6 +538,8 @@ DOBA_TEST("parses a valid request at every transport split") {
     value.on_request = [&](const request& decoded) {
       DOBA_EXPECT_EQUAL(decoded.get_absolute_path(), "/a b");
       DOBA_EXPECT_EQUAL(decoded.get_query_parameters_length(), 2);
+      DOBA_EXPECT(decoded.get_query_parameter("x").has_value());
+      DOBA_EXPECT(decoded.get_query_parameter("empty").has_value());
       DOBA_EXPECT_EQUAL(decoded.get_query_parameter("x")->second, "1");
       DOBA_EXPECT(decoded.get_query_parameter("empty")->second.empty());
       DOBA_EXPECT_EQUAL(decoded.get_header("X-Test").second, "value");
@@ -483,6 +553,7 @@ DOBA_TEST("parses a valid request at every transport split") {
       result = value.decode();
     }
     DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+    DOBA_EXPECT(result.request.has_value());
   }
 }
 
@@ -519,6 +590,7 @@ DOBA_TEST("parses every request target form at every transport split") {
         result = value.decode();
       }
       DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+      DOBA_EXPECT(result.request.has_value());
     }
   }
 }
@@ -536,6 +608,7 @@ DOBA_TEST("content length body consumes exact bytes across every split") {
       DOBA_EXPECT(decoded.has_body_reader());
       std::array<std::byte, 8> output{};
       const auto state = decoded.get_body_reader()->read(output);
+      DOBA_EXPECT(!state.has_error);
       DOBA_EXPECT(state.complete);
       DOBA_EXPECT_EQUAL(state.produced, 7);
       DOBA_EXPECT_EQUAL(
@@ -553,6 +626,7 @@ DOBA_TEST("content length body consumes exact bytes across every split") {
       result = value.decode();
     }
     DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+    DOBA_EXPECT(result.request.has_value());
   }
 }
 
@@ -567,7 +641,9 @@ DOBA_TEST("chunked body is preserved then exposed decoded") {
   decoder_input value;
   value.on_request = [&](const request& decoded) {
     std::array<std::byte, 8> output{};
+    DOBA_EXPECT(decoded.has_body_reader());
     const auto state = decoded.get_body_reader()->read(output);
+    DOBA_EXPECT(!state.has_error);
     DOBA_EXPECT(state.complete);
     DOBA_EXPECT_EQUAL(state.produced, 5);
     DOBA_EXPECT_EQUAL(
@@ -577,6 +653,7 @@ DOBA_TEST("chunked body is preserved then exposed decoded") {
   DOBA_EXPECT_EQUAL(accumulate(value, source), source.size());
   const auto result = value.decode();
   DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+  DOBA_EXPECT(result.request.has_value());
 }
 
 // +===========================================================================+
@@ -591,7 +668,9 @@ DOBA_TEST("chunked body consumes exact bytes across every split") {
     decoder_input value;
     value.on_request = [&](const request& decoded) {
       std::array<std::byte, 8> output{};
+      DOBA_EXPECT(decoded.has_body_reader());
       const auto state = decoded.get_body_reader()->read(output);
+      DOBA_EXPECT(!state.has_error);
       DOBA_EXPECT(state.complete);
       DOBA_EXPECT_EQUAL(state.produced, 5);
       DOBA_EXPECT_EQUAL(
@@ -607,6 +686,7 @@ DOBA_TEST("chunked body consumes exact bytes across every split") {
       result = value.decode();
     }
     DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+    DOBA_EXPECT(result.request.has_value());
   }
 }
 
@@ -624,6 +704,7 @@ DOBA_TEST("expect continue decoding waits for the complete body") {
   DOBA_EXPECT_EQUAL(accumulate(value, "x"), 1);
   result = value.decode();
   DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+  DOBA_EXPECT(result.request.has_value());
 }
 
 // +===========================================================================+
@@ -639,6 +720,7 @@ DOBA_TEST("connection close is retained on the decoded request") {
   DOBA_EXPECT_EQUAL(accumulate(value, source), source.size());
   const auto result = value.decode();
   DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+  DOBA_EXPECT(result.request.has_value());
 }
 
 // +===========================================================================+
@@ -662,12 +744,14 @@ DOBA_TEST("decoder reuses storage after sequential dispatch") {
   DOBA_EXPECT_EQUAL(accumulate(value, source), source.size());
   const auto first_result = value.decode();
   DOBA_EXPECT_EQUAL(first_result.code, deserialization_status::kSucceeded);
+  DOBA_EXPECT(first_result.request.has_value());
   value.on_request = [&](const request& decoded) {
     DOBA_EXPECT_EQUAL(decoded.get_absolute_path(), "/two");
     DOBA_EXPECT_EQUAL(decoded.get_header("Host").second, "two.example");
   };
   const auto second_result = value.decode();
   DOBA_EXPECT_EQUAL(second_result.code, deserialization_status::kSucceeded);
+  DOBA_EXPECT(second_result.request.has_value());
   DOBA_EXPECT_EQUAL(first_path, "/one");
   DOBA_EXPECT_EQUAL(first_host, "one.example");
   DOBA_EXPECT_EQUAL(first_id, "first");
@@ -683,6 +767,7 @@ DOBA_TEST("decoder reuses storage after sequential dispatch") {
     };
     const auto result = value.decode();
     DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+    DOBA_EXPECT(result.request.has_value());
     DOBA_EXPECT(value.request_seen);
     DOBA_EXPECT_EQUAL(first_path, "/one");
     DOBA_EXPECT_EQUAL(first_host, "one.example");
@@ -713,6 +798,7 @@ DOBA_TEST("invalid conditional dates do not reject requests") {
     DOBA_EXPECT_EQUAL(accumulate(value, source), source.size());
     const auto result = value.decode();
     DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+    DOBA_EXPECT(result.request.has_value());
   }
 }
 
@@ -977,14 +1063,18 @@ DOBA_TEST("content length permits leading zeroes") {
   decoder_input value;
   value.on_request = [&](const request& decoded) {
     std::byte output;
+    DOBA_EXPECT(decoded.has_body_reader());
     const auto state =
         decoded.get_body_reader()->read(std::span<std::byte>(&output, 1));
+    DOBA_EXPECT(!state.has_error);
+    DOBA_EXPECT_EQUAL(state.produced, 1);
     DOBA_EXPECT(state.complete);
     DOBA_EXPECT_EQUAL(static_cast<char>(output), 'x');
   };
   DOBA_EXPECT_EQUAL(accumulate(value, source), source.size());
   const auto result = value.decode();
   DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+  DOBA_EXPECT(result.request.has_value());
 }
 
 // +===========================================================================+
@@ -1298,6 +1388,7 @@ DOBA_TEST("discards syntactic trailer fields") {
       DOBA_EXPECT_EQUAL(decoded.get_header("Host").second, "a");
       DOBA_EXPECT(!decoded.exist_header("Content-Length"));
       std::byte output;
+      DOBA_EXPECT(decoded.has_body_reader());
       const auto state =
           decoded.get_body_reader()->read(std::span<std::byte>(&output, 1));
       DOBA_EXPECT(!state.has_error);
@@ -1308,6 +1399,7 @@ DOBA_TEST("discards syntactic trailer fields") {
     DOBA_EXPECT_EQUAL(accumulate(value, source), source.size());
     auto result = value.decode();
     DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+    DOBA_EXPECT(result.request.has_value());
     DOBA_EXPECT(value.request_seen);
   }
 }
@@ -1962,7 +2054,11 @@ DOBA_TEST("decoder accepts valid Sec-WebSocket-Extensions") {
 // | [>] invalid Sec-WebSocket-Extensions dispatch               ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("decoder rejects invalid Sec-WebSocket-Extensions") {
-  check_header("Sec-WebSocket-Extensions", "extension;name=", false);
+  for (const auto value : {"extension;name=", "x;p=\"\"", "x;p=\"a,b\"",
+                           "x;p=\"a;b\"", "x;p=\"a b\"", "x;p=\"a\\\"b\"",
+                           "x;p=\"a\\\\b\"", "x;", "x;;flag"}) {
+    check_header("Sec-WebSocket-Extensions", value, false);
+  }
 }
 
 // +===========================================================================+
@@ -2004,7 +2100,9 @@ DOBA_TEST("decoder accepts valid Sec-WebSocket-Version") {
 // | [>] invalid Sec-WebSocket-Version dispatch                  ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("decoder rejects invalid Sec-WebSocket-Version") {
-  check_header("Sec-WebSocket-Version", "256", false);
+  for (const auto value : {"256", "", ",", ", ,"}) {
+    check_header("Sec-WebSocket-Version", value, false);
+  }
 }
 
 // +===========================================================================+
@@ -2233,6 +2331,7 @@ DOBA_TEST("decoder accepts all conditional date formats") {
       DOBA_EXPECT_EQUAL(accumulate(value, source), source.size());
       const auto result = value.decode();
       DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+      DOBA_EXPECT(result.request.has_value());
       DOBA_EXPECT(value.request_seen);
     }
   }
@@ -2262,6 +2361,7 @@ DOBA_TEST("decoder accepts complete heads at the buffer boundary") {
           size - split);
       const auto result = value.decode();
       DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+      DOBA_EXPECT(result.request.has_value());
       DOBA_EXPECT(value.request_seen);
       DOBA_EXPECT_EQUAL(value.decode().code,
                         deserialization_status::kMoreBytesNeeded);
@@ -2296,6 +2396,7 @@ DOBA_TEST("decoder preserves every query pair at the supported limit") {
       DOBA_EXPECT_EQUAL(accumulate(value, source), source.size());
       const auto result = value.decode();
       DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+      DOBA_EXPECT(result.request.has_value());
       DOBA_EXPECT(value.request_seen);
     }
   }
@@ -2346,6 +2447,7 @@ DOBA_TEST("decoder preserves a pipelined successor after a raw body") {
         const auto result = value.decode();
         if (result.code == deserialization_status::kMoreBytesNeeded) break;
         DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+        DOBA_EXPECT(result.request.has_value());
         DOBA_EXPECT(value.request_seen);
       }
     }
@@ -2400,6 +2502,7 @@ DOBA_TEST("decoder preserves a pipelined successor after a chunked body") {
         const auto result = value.decode();
         if (result.code == deserialization_status::kMoreBytesNeeded) break;
         DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+        DOBA_EXPECT(result.request.has_value());
         DOBA_EXPECT(value.request_seen);
       }
     }
@@ -2439,6 +2542,7 @@ DOBA_TEST("decoder accepts every target form byte by byte") {
         DOBA_EXPECT(!value.request_seen);
       } else {
         DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+        DOBA_EXPECT(result.request.has_value());
         DOBA_EXPECT(value.request_seen);
       }
     }
@@ -2449,9 +2553,14 @@ DOBA_TEST("decoder accepts every target form byte by byte") {
 // | [>] raw body remains in memory below spill threshold        ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("decoder keeps raw body below spill threshold") {
+  martianlabs::doba::tests::file_directory directory;
+  martianlabs::doba::tests::unit::temporary_directory temp(
+      directory.path().string());
+  DOBA_EXPECT_EQUAL(temp.changed(), 0);
+  const auto before = body_temp_files();
   policies configuration;
   decoder_input value(configuration);
-  const std::string payload(16000, 'x');
+  const std::string payload = binary_payload(16000);
   const std::string source =
       "POST / HTTP/1.1\r\nHost: example.com\r\nContent-Length: " +
       std::to_string(payload.size()) + "\r\n\r\n" + payload;
@@ -2460,8 +2569,10 @@ DOBA_TEST("decoder keeps raw body below spill threshold") {
   value.on_request = [&](const request& request_value) {
     std::array<std::byte, 4096> output{};
     for (std::size_t i = 0; !complete && i <= payload.size(); i++) {
+      DOBA_EXPECT(request_value.has_body_reader());
       const auto state = request_value.get_body_reader()->read(output);
       DOBA_EXPECT(!state.has_error);
+      DOBA_EXPECT(state.produced <= output.size());
       decoded.append(reinterpret_cast<const char*>(output.data()),
                      state.produced);
       complete = state.complete;
@@ -2475,8 +2586,10 @@ DOBA_TEST("decoder keeps raw body below spill threshold") {
         count);
     offset += count;
     const auto result = value.decode();
+    DOBA_EXPECT(new_body_temp_file(before).empty());
     if (offset == source.size()) {
       DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+      DOBA_EXPECT(result.request.has_value());
       DOBA_EXPECT(value.request_seen);
     }
   }
@@ -2489,7 +2602,7 @@ DOBA_TEST("decoder keeps raw body below spill threshold") {
 // +---------------------------------------------------------------------------+
 DOBA_TEST("decoder reads raw bodies across the memory boundary") {
   for (std::size_t size : {16383, 16384, 16385, 65536}) {
-    const std::string payload(size, 'x');
+    const std::string payload = binary_payload(size);
     const std::string source =
         "POST / HTTP/1.1\r\nHost: example.com\r\nContent-Length: " +
         std::to_string(size) + "\r\n\r\n" + payload;
@@ -2502,6 +2615,7 @@ DOBA_TEST("decoder reads raw bodies across the memory boundary") {
       for (std::size_t i = 0; !complete && i <= size; i++) {
         const auto state = request_value.get_body_reader()->read(output);
         DOBA_EXPECT(!state.has_error);
+        DOBA_EXPECT(state.produced <= output.size());
         decoded.append(reinterpret_cast<const char*>(output.data()),
                        state.produced);
         complete = state.complete;
@@ -2525,7 +2639,7 @@ DOBA_TEST("decoder reads raw bodies across the memory boundary") {
 // +---------------------------------------------------------------------------+
 DOBA_TEST("decoder reads chunked bodies across the wire memory boundary") {
   for (std::size_t size : {16383, 16384, 16385, 65536}) {
-    const std::string payload(size - 13, 'x');
+    const std::string payload = binary_payload(size - 13);
     std::array<char, 16> chunk_size{};
     const auto encoded =
         std::to_chars(chunk_size.data(), chunk_size.data() + chunk_size.size(),
@@ -2547,6 +2661,7 @@ DOBA_TEST("decoder reads chunked bodies across the wire memory boundary") {
       for (std::size_t i = 0; !complete && i <= size; i++) {
         const auto state = request_value.get_body_reader()->read(output);
         DOBA_EXPECT(!state.has_error);
+        DOBA_EXPECT(state.produced <= output.size());
         decoded.append(reinterpret_cast<const char*>(output.data()),
                        state.produced);
         complete = state.complete;
@@ -2578,6 +2693,7 @@ DOBA_TEST("decoder removes an unread temporary body before dispatch") {
   const std::string source =
       "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 16385\r\n\r\n" + payload;
   decoder_input value;
+  std::filesystem::path observed;
   value.on_request = [&](const request& request_value) {
     DOBA_EXPECT(request_value.has_body_reader());
     DOBA_EXPECT(new_body_temp_file(before).empty());
@@ -2588,11 +2704,17 @@ DOBA_TEST("decoder removes an unread temporary body before dispatch") {
     DOBA_EXPECT(count > 0);
     offset += count;
     const auto result = value.decode();
+    if (offset < source.size()) {
+      observed = new_body_temp_file(before);
+      DOBA_EXPECT(!observed.empty());
+    }
     DOBA_EXPECT_EQUAL(result.code,
                       offset == source.size()
                           ? deserialization_status::kSucceeded
                           : deserialization_status::kMoreBytesNeeded);
   }
+  DOBA_EXPECT(!observed.empty());
+  DOBA_EXPECT(!std::filesystem::exists(observed));
   DOBA_EXPECT(new_body_temp_file(before).empty());
 }
 
@@ -2644,6 +2766,7 @@ DOBA_TEST("handler failure leaves no temporary body") {
       std::string(16385, 'x');
   decoder_input value;
   bool dispatched = false;
+  bool created = false;
   value.on_request = [&](const request&) {
     dispatched = true;
     DOBA_EXPECT(new_body_temp_file(before).empty());
@@ -2657,12 +2780,14 @@ DOBA_TEST("handler failure leaves no temporary body") {
       DOBA_EXPECT(count > 0);
       offset += count;
       value.decode();
+      created = created || !new_body_temp_file(before).empty();
     }
-  } catch (const std::runtime_error&) {
-    threw = true;
+  } catch (const std::runtime_error& error) {
+    threw = std::string_view(error.what()) == "handler failure";
   }
   DOBA_EXPECT(threw);
   DOBA_EXPECT(dispatched);
+  DOBA_EXPECT(created);
   DOBA_EXPECT(new_body_temp_file(before).empty());
 }
 
@@ -2716,7 +2841,7 @@ DOBA_TEST("request retains its open temporary body after unlink") {
   std::error_code error;
   DOBA_EXPECT(std::filesystem::remove(path, error));
   DOBA_EXPECT(!error);
-  const std::string body(16385, 'x');
+  const std::string body = binary_payload(16385);
   martianlabs::doba::protocol::http::v11::deserialization_result<request,
                                                                  response>
       result;
@@ -2728,14 +2853,18 @@ DOBA_TEST("request retains its open temporary body after unlink") {
     result = value.decode();
   }
   DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+  DOBA_EXPECT(result.request.has_value());
   DOBA_EXPECT(called);
   DOBA_EXPECT(result.request.has_value());
   std::vector<std::byte> bytes(body.size());
+  DOBA_EXPECT(result.request->has_body_reader());
   const auto state = result.request->get_body_reader()->read(bytes);
+  DOBA_EXPECT(!state.has_error);
   DOBA_EXPECT(state.complete);
   DOBA_EXPECT_EQUAL(state.produced, body.size());
-  DOBA_EXPECT_EQUAL(bytes.front(), std::byte{'x'});
-  DOBA_EXPECT_EQUAL(bytes.back(), std::byte{'x'});
+  DOBA_EXPECT_EQUAL(
+      std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+      body);
   DOBA_EXPECT(!std::filesystem::exists(path));
 }
 
@@ -2858,7 +2987,7 @@ DOBA_TEST("a full incomplete head terminates instead of stalling") {
 // | [>] full body buffers remain consumable                     ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("full body buffers remain consumable") {
-  const std::string payload(receive_capacity * 2, 'x');
+  const std::string payload = binary_payload(receive_capacity * 2);
   for (bool chunked : {false, true}) {
     const std::string source =
         std::string("POST / HTTP/1.1\r\nHost: a\r\n") +
@@ -2872,8 +3001,10 @@ DOBA_TEST("full body buffers remain consumable") {
     value.on_request = [&](const request& request_value) {
       std::array<std::byte, receive_capacity> output{};
       for (std::size_t i = 0; !complete && i <= payload.size(); i++) {
+        DOBA_EXPECT(request_value.has_body_reader());
         const auto state = request_value.get_body_reader()->read(output);
         DOBA_EXPECT(!state.has_error);
+        DOBA_EXPECT(state.produced <= output.size());
         decoded.append(reinterpret_cast<const char*>(output.data()),
                        state.produced);
         complete = state.complete;
@@ -2891,6 +3022,7 @@ DOBA_TEST("full body buffers remain consumable") {
         DOBA_EXPECT(!value.request_seen);
       } else {
         DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+        DOBA_EXPECT(result.request.has_value());
         DOBA_EXPECT(value.request_seen);
       }
     }
@@ -2996,6 +3128,7 @@ DOBA_TEST("absolute form preserves valid IP literals at every split") {
         DOBA_EXPECT_EQUAL(decoded.get_target_authority_host(), test.host);
         DOBA_EXPECT_EQUAL(decoded.get_target_authority_port(), test.port);
         DOBA_EXPECT_EQUAL(decoded.get_absolute_path(), "/path");
+        DOBA_EXPECT(decoded.get_query_parameter("x").has_value());
         DOBA_EXPECT_EQUAL(decoded.get_query_parameter("x")->second, "1");
         DOBA_EXPECT_EQUAL(decoded.get_header("Host").second,
                           "other.example:8080");
@@ -3017,6 +3150,7 @@ DOBA_TEST("absolute form preserves valid IP literals at every split") {
         }
       }
       DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+      DOBA_EXPECT(result.request.has_value());
       DOBA_EXPECT(value.request_seen);
     }
   }
@@ -3051,6 +3185,7 @@ DOBA_TEST("decoder returns one interim with an incomplete body") {
     accumulate(value, chunked ? "y\r\n0\r\n\r\n" : "y");
     result = value.decode();
     DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+    DOBA_EXPECT(result.request.has_value());
     DOBA_EXPECT(value.request_seen);
     DOBA_EXPECT(!result.response);
     accumulate(value, head);
@@ -3173,6 +3308,7 @@ DOBA_TEST("decoder suppresses errors only for a known HEAD") {
   accumulate(partial, " / HTTP/1.1\r\nHost: a\r\nBad Name: x\r\n\r\n");
   result = partial.decode();
   DOBA_EXPECT_EQUAL(result.code, deserialization_status::kInvalidSource);
+  DOBA_EXPECT(result.response.has_value());
   auto output = result.response->serialize();
   DOBA_EXPECT((wire_prefix(output)).ends_with("\r\n\r\n"));
 }
@@ -3208,6 +3344,7 @@ DOBA_TEST("decoder retains HEAD while decoding body fragments") {
   accumulate(next, "GET / HTTP/1.1\r\nBad Name: x\r\n\r\n");
   result = next.decode();
   DOBA_EXPECT_EQUAL(result.code, deserialization_status::kInvalidSource);
+  DOBA_EXPECT(result.response.has_value());
   output = result.response->serialize();
   DOBA_EXPECT(
       (wire_prefix(output)).ends_with("\r\n\r\nInvalid request content!"));
@@ -3233,6 +3370,7 @@ DOBA_TEST("decoder enforces the configured Content-Length limit") {
                           ? deserialization_status::kMoreBytesNeeded
                           : deserialization_status::kInvalidSource);
     if (size > policies{}.max_request_body_size) {
+      DOBA_EXPECT(result.response.has_value());
       auto wire = result.response->serialize();
       DOBA_EXPECT((wire_prefix(wire)).starts_with("HTTP/1.1 413 "));
     }
@@ -3283,13 +3421,14 @@ DOBA_TEST("decoder accepts chunked payload with zero length limit") {
   DOBA_EXPECT_EQUAL(accumulate(value, source), source.size());
   auto result = value.decode();
   DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+  DOBA_EXPECT(result.request.has_value());
   DOBA_EXPECT(value.request_seen);
 }
 
 // +===========================================================================+
 // | [>] chunked wire spill across receives                      ( test-case ) |
 // +---------------------------------------------------------------------------+
-DOBA_TEST("decoder spills chunked wire across receives") {
+DOBA_TEST("decoder reads chunked wire at the memory boundary across receives") {
   constexpr std::size_t limit = policies::kDefaultRequestBodyMemoryThreshold;
   DOBA_EXPECT_EQUAL(policies{}.max_request_body_size, 16 * 1024 * 1024);
   for (const std::size_t second_chunk : {8171, 8172}) {
@@ -3305,6 +3444,19 @@ DOBA_TEST("decoder spills chunked wire across receives") {
                       limit + (second_chunk - 8171));
     decoder_input value;
     bool finished = false;
+    const std::string expected = std::string(8192, 'a') +
+                                 std::string(second_chunk, 'b');
+    value.on_request = [&](const request& decoded) {
+      DOBA_EXPECT(decoded.has_body_reader());
+      std::vector<std::byte> bytes(expected.size());
+      const auto state = decoded.get_body_reader()->read(bytes);
+      DOBA_EXPECT(!state.has_error);
+      DOBA_EXPECT(state.complete);
+      DOBA_EXPECT_EQUAL(state.produced, expected.size());
+      DOBA_EXPECT_EQUAL(
+          std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+          expected);
+    };
     for (std::size_t offset = 0; offset < source.size();) {
       const std::size_t count =
           std::min(std::size_t{4096}, source.size() - offset);
@@ -3431,7 +3583,7 @@ DOBA_TEST("decoder applies the configured request head limit") {
   }
 }
 
-DOBA_TEST("decoder spills a body at the configured memory threshold") {
+DOBA_TEST("decoder reads bodies with immediate and one-byte memory thresholds") {
   const std::string source =
       "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 2\r\n\r\nxy";
   for (const std::size_t threshold : {std::size_t{0}, std::size_t{1}}) {
@@ -3441,7 +3593,10 @@ DOBA_TEST("decoder spills a body at the configured memory threshold") {
     std::string body;
     value.on_request = [&](const request& req) {
       std::array<std::byte, 2> output{};
+      DOBA_EXPECT(req.has_body_reader());
       const auto state = req.get_body_reader()->read(output);
+      DOBA_EXPECT(!state.has_error);
+      DOBA_EXPECT_EQUAL(state.produced, 2);
       DOBA_EXPECT(state.complete);
       body.assign(reinterpret_cast<const char*>(output.data()), state.produced);
     };
@@ -3481,8 +3636,9 @@ DOBA_TEST(
         value.append(chunked ? "0\r\n\r\n" : "h");
         auto result = value.decode();
         DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
-        std::array<std::byte, 8> body{};
         DOBA_EXPECT(result.request.has_value());
+        std::array<std::byte, 8> body{};
+        DOBA_EXPECT(result.request->has_body_reader());
         const auto read = result.request->get_body_reader()->read(body);
         DOBA_EXPECT(read.complete && !read.has_error);
         DOBA_EXPECT_EQUAL(read.produced, body.size());
@@ -3560,6 +3716,7 @@ DOBA_TEST("owned request survives fragmented input and decoder destruction") {
         result = value.deserialize(value_input);
       }
       DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+      DOBA_EXPECT(result.request.has_value());
       result.request->make_owned();
       retained.emplace(std::move(*result.request));
       input.assign(input.size(), '!');
@@ -3570,9 +3727,14 @@ DOBA_TEST("owned request survives fragmented input and decoder destruction") {
     DOBA_EXPECT_EQUAL(moved.get_host(), "example");
     DOBA_EXPECT_EQUAL(moved.get_host_port(), "81");
     DOBA_EXPECT_EQUAL(moved.get_header("X-Id").second, "retained");
+    DOBA_EXPECT(moved.get_query_parameter("token").has_value());
     DOBA_EXPECT_EQUAL(moved.get_query_parameter("token")->second, "old");
     std::array<std::byte, 3> bytes{};
-    DOBA_EXPECT(moved.get_body_reader()->read(bytes).complete);
+    DOBA_EXPECT(moved.has_body_reader());
+    const auto state = moved.get_body_reader()->read(bytes);
+    DOBA_EXPECT(!state.has_error);
+    DOBA_EXPECT(state.complete);
+    DOBA_EXPECT_EQUAL(state.produced, bytes.size());
     DOBA_EXPECT_EQUAL(
         std::string_view(reinterpret_cast<const char*>(bytes.data()),
                          bytes.size()),
@@ -3607,6 +3769,7 @@ DOBA_TEST("large operational limits do not reserve message buffers") {
   value_input = std::string_view(wire.data(), wire.size());
   auto result = value.deserialize(value_input);
   DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+  DOBA_EXPECT(result.request.has_value());
   auto reply = value.make_response();
   reply.ok_200().set_body("small");
   DOBA_EXPECT_EQUAL(reply.serialize().body, "small");
@@ -3629,6 +3792,7 @@ DOBA_TEST(
   value_input = std::string_view(input.data(), input.size());
   auto result = value.deserialize(value_input);
   DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+  DOBA_EXPECT(result.request.has_value());
   DOBA_EXPECT_EQUAL(result.request->get_absolute_path(), "/retained");
   DOBA_EXPECT_EQUAL(result.request->get_host(), "example");
   DOBA_EXPECT_EQUAL(result.request->get_header("X-Id").second, "original");
@@ -3646,6 +3810,7 @@ DOBA_TEST("decoder drains pipelines and compacts an incomplete next head") {
     value_input = std::string_view(input.data(), input.size());
     auto result = value.deserialize(value_input);
     DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+    DOBA_EXPECT(result.request.has_value());
     result.request->make_owned();
     auto retained = std::move(*result.request);
     DOBA_EXPECT_EQUAL(value.deserialize(value_input).code,
@@ -3657,6 +3822,7 @@ DOBA_TEST("decoder drains pipelines and compacts an incomplete next head") {
                                        ? deserialization_status::kInvalidSource
                                        : deserialization_status::kSucceeded);
     if (!padding) {
+      DOBA_EXPECT(result.request.has_value());
       DOBA_EXPECT_EQUAL(result.request->get_absolute_path(), "/second");
     }
     DOBA_EXPECT_EQUAL(retained.get_absolute_path(), "/first");
@@ -3677,8 +3843,11 @@ DOBA_TEST("decoder accepts a receive block larger than the head limit") {
   value_input = std::string_view(input.data(), input.size());
   auto result = value.deserialize(value_input);
   DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+  DOBA_EXPECT(result.request.has_value());
   std::array<std::byte, 8192> body{};
+  DOBA_EXPECT(result.request->has_body_reader());
   const auto state = result.request->get_body_reader()->read(body);
+  DOBA_EXPECT(!state.has_error);
   DOBA_EXPECT(state.complete);
   DOBA_EXPECT_EQUAL(state.produced, body.size());
   DOBA_EXPECT_EQUAL(
@@ -3686,6 +3855,7 @@ DOBA_TEST("decoder accepts a receive block larger than the head limit") {
       std::string(8192, 'x'));
   result = value.deserialize(value_input);
   DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+  DOBA_EXPECT(result.request.has_value());
   DOBA_EXPECT_EQUAL(result.request->get_absolute_path(), "/next");
   DOBA_EXPECT_EQUAL(value.deserialize(value_input).code,
                     deserialization_status::kMoreBytesNeeded);
@@ -3710,6 +3880,7 @@ DOBA_TEST(
         std::string_view input(wire);
         auto result = value.deserialize(input);
         DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+        DOBA_EXPECT(result.request.has_value());
         DOBA_EXPECT(result.request->borrows_bytes());
         DOBA_EXPECT_EQUAL(result.request->get_method().data(), wire.data());
         DOBA_EXPECT_EQUAL(result.request->get_host().data(),
@@ -3724,6 +3895,7 @@ DOBA_TEST(
           const auto body =
               result.request->get_body_reader()->take_borrowed_raw(3);
           DOBA_EXPECT(body.has_value());
+          DOBA_EXPECT_EQUAL(body->size(), 3);
           if (body) payload = body->data();
         }
         held.emplace(std::move(*result.request));
@@ -3732,6 +3904,7 @@ DOBA_TEST(
                           pipeline ? deserialization_status::kSucceeded
                                    : deserialization_status::kMoreBytesNeeded);
         if (pipeline) {
+          DOBA_EXPECT(following.request.has_value());
           DOBA_EXPECT_EQUAL(following.request->get_absolute_path(), "/next");
           DOBA_EXPECT_EQUAL(following.request->get_method().data(),
                             wire.data() + wire.size() - next.size());
@@ -3745,9 +3918,14 @@ DOBA_TEST(
       }
       if (chunked) {
         std::array<std::byte, 3> body{};
-        DOBA_EXPECT(held->get_body_reader()->read(body).complete);
-        DOBA_EXPECT_EQUAL(body[0], std::byte{'a'});
-        DOBA_EXPECT_EQUAL(body[2], std::byte{'c'});
+        DOBA_EXPECT(held->has_body_reader());
+        const auto state = held->get_body_reader()->read(body);
+        DOBA_EXPECT(!state.has_error);
+        DOBA_EXPECT(state.complete);
+        DOBA_EXPECT_EQUAL(state.produced, body.size());
+        DOBA_EXPECT_EQUAL(
+            std::string_view(reinterpret_cast<const char*>(body.data()), body.size()),
+            "abc");
       }
     }
   }
@@ -3777,18 +3955,22 @@ DOBA_TEST(
         input = second_block;
         auto result = value.deserialize(input);
         DOBA_EXPECT_EQUAL(result.code, deserialization_status::kSucceeded);
+        DOBA_EXPECT(result.request.has_value());
         DOBA_EXPECT_EQUAL(result.request->get_host(), "original");
         DOBA_EXPECT_EQUAL(result.request->get_absolute_path(), "/first");
         DOBA_EXPECT_EQUAL(input, next);
         std::array<std::byte, 3> bytes{};
+        DOBA_EXPECT(result.request->has_body_reader());
         const auto state = result.request->get_body_reader()->read(bytes);
         DOBA_EXPECT(!state.has_error);
         DOBA_EXPECT(state.complete);
         DOBA_EXPECT_EQUAL(state.produced, 3U);
-        DOBA_EXPECT_EQUAL(bytes[0], std::byte{'a'});
-        DOBA_EXPECT_EQUAL(bytes[2], std::byte{'c'});
+        DOBA_EXPECT_EQUAL(
+            std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+            "abc");
         auto following = value.deserialize(input);
         DOBA_EXPECT_EQUAL(following.code, deserialization_status::kSucceeded);
+        DOBA_EXPECT(following.request.has_value());
         DOBA_EXPECT_EQUAL(following.request->get_method().data(),
                           second_block.data() + first.size() - split);
         DOBA_EXPECT_EQUAL(second_block, unchanged);
@@ -3937,6 +4119,7 @@ DOBA_TEST("decoder replies own their bytes across reuse and destruction") {
         std::string_view body("abc");
         auto completed = value.deserialize(body);
         DOBA_EXPECT_EQUAL(completed.code, deserialization_status::kSucceeded);
+        DOBA_EXPECT(completed.request.has_value());
       }
       std::string_view invalid("GET / HTTP/1.1\r\n\r\n");
       auto following = value.deserialize(invalid);

@@ -58,6 +58,34 @@ static void coverage_controls(const fs::path& root) {
       "SF:" + header.string() + "\nDA:1,2\nDA:2,0\nDA:3,1\nend_of_record\n";
   coverage_files files;
   merge(files, document, lcov, root);
+  for (auto invalid : {"1junk,2", "0,2", "4294967296,1", "1,2junk",
+                       "1,-1", "1,nan", "1,inf", "1,"}) {
+    rejected(
+        [&] {
+          coverage_files scratch;
+          merge(scratch, document,
+                "SF:" + header.string() + "\nDA:" + invalid +
+                    "\nend_of_record\n",
+                root);
+        },
+        "Invalid LCOV");
+  }
+  for (auto count : {json(-1), json(std::numeric_limits<double>::infinity())}) {
+    auto invalid = document;
+    invalid["data"][size_t{0}]["files"][size_t{0}]["branches"][size_t{0}]
+           [size_t{4}] = count;
+    rejected([&] {
+      coverage_files scratch;
+      merge(scratch, invalid, lcov, root);
+    }, "Invalid LLVM branch hit count");
+  }
+  {
+    coverage_files checksummed;
+    merge(checksummed, document,
+          "SF:" + header.string() + "\nDA:1,2,checksum\nend_of_record\n", root);
+    require(checksummed.at("include/common/measured.h").lines.at(1) == 2,
+            "Valid LCOV checksum changed hit count");
+  }
   auto summary = summarize(files, root);
   auto& stats = summary["modules"]["common"];
   require(stats["lines"]["percent"].number() == 100. * 2 / 3,

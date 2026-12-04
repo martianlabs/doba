@@ -46,7 +46,6 @@ DOBA_TEST("handler concepts require a request and response") {
   };
   static_assert(!router_handler_lambda<decltype(legacy)>);
   static_assert(router_handler_lambda<decltype(sync)>);
-  DOBA_EXPECT(true);
 }
 
 // +===========================================================================+
@@ -57,9 +56,8 @@ DOBA_TEST("mutable handler signatures retain their argument count") {
                  int) mutable {};
   using namespace martianlabs::doba::protocol::http::detail;
   static_assert(router_handler_lambda<decltype(sync)>);
-  DOBA_EXPECT_EQUAL(router_handler_signature<
-                        decltype(&decltype(sync)::operator())>::parameter_count,
-                    1);
+  static_assert(router_handler_signature<
+                    decltype(&decltype(sync)::operator())>::parameter_count == 1);
 }
 
 // +===========================================================================+
@@ -68,7 +66,7 @@ DOBA_TEST("mutable handler signatures retain their argument count") {
 DOBA_TEST("noexcept sync handlers retain signature compatibility") {
   auto handler = [](const router_empty_request&,
                     router_empty_response&) noexcept {};
-  DOBA_EXPECT(router_handler_lambda<decltype(handler)>);
+  static_assert(router_handler_lambda<decltype(handler)>);
 }
 
 // +===========================================================================+
@@ -82,13 +80,11 @@ DOBA_TEST("noexcept qualifiers preserve routing parameter counts") {
   using namespace martianlabs::doba::protocol::http::detail;
   static_assert(router_handler_lambda<decltype(sync)>);
   static_assert(router_handler_lambda<decltype(mutable_sync)>);
-  DOBA_EXPECT_EQUAL(router_handler_signature<
-                        decltype(&decltype(sync)::operator())>::parameter_count,
-                    1);
-  DOBA_EXPECT_EQUAL(
+  static_assert(router_handler_signature<
+                    decltype(&decltype(sync)::operator())>::parameter_count == 1);
+  static_assert(
       router_handler_signature<
-          decltype(&decltype(mutable_sync)::operator())>::parameter_count,
-      1);
+          decltype(&decltype(mutable_sync)::operator())>::parameter_count == 1);
 }
 
 // +===========================================================================+
@@ -103,10 +99,9 @@ DOBA_TEST("noexcept handlers retain invalid signature rejection") {
                       router_empty_response&) noexcept {
     return router_empty_response{};
   };
-  DOBA_EXPECT(!router_handler_lambda<decltype(mutable_request)>);
-  DOBA_EXPECT(!router_handler_lambda<decltype(value_request)>);
+  static_assert(!router_handler_lambda<decltype(mutable_request)>);
+  static_assert(!router_handler_lambda<decltype(value_request)>);
   static_assert(!router_handler_lambda<decltype(no_result)>);
-  DOBA_EXPECT(!router_handler_lambda<decltype(no_result)>);
 }
 
 // +===========================================================================+
@@ -120,11 +115,10 @@ DOBA_TEST("sync signatures reject mutable and value requests") {
   auto no_result = [](const router_empty_request&, router_empty_response&) {
     return router_empty_response{};
   };
-  DOBA_EXPECT(!router_handler_lambda<decltype(mutable_request)>);
-  DOBA_EXPECT(!router_handler_lambda<decltype(value_request)>);
-  DOBA_EXPECT(!router_handler_lambda<decltype(rvalue_request)>);
+  static_assert(!router_handler_lambda<decltype(mutable_request)>);
+  static_assert(!router_handler_lambda<decltype(value_request)>);
+  static_assert(!router_handler_lambda<decltype(rvalue_request)>);
   static_assert(!router_handler_lambda<decltype(no_result)>);
-  DOBA_EXPECT(!router_handler_lambda<decltype(no_result)>);
 }
 
 namespace {
@@ -157,5 +151,4 @@ DOBA_TEST("bound controller methods retain argument and noexcept contracts") {
   static_assert(
       router_handler_signature<
           decltype(&decltype(handler)::operator())>::parameter_count == 1);
-  DOBA_EXPECT(true);
 }

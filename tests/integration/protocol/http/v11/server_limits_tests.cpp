@@ -26,6 +26,7 @@
 #include <array>
 #include <atomic>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -96,6 +97,7 @@ DOBA_TEST("HTTP/1.1 enforces the 4 KiB request head limit") {
         DOBA_EXPECT(
             client.send_all(std::string_view(request_wire).substr(0, split)));
         DOBA_EXPECT(!client.has_data(std::chrono::milliseconds(20)));
+        DOBA_EXPECT_EQUAL(calls.load(), before);
         DOBA_EXPECT(
             client.send_all(std::string_view(request_wire).substr(split)));
       } else {
@@ -108,6 +110,7 @@ DOBA_TEST("HTTP/1.1 enforces the 4 KiB request head limit") {
                           size <= head_capacity
                               ? "HTTP/1.1 200 OK"
                               : "HTTP/1.1 431 Request Header Fields Too Large");
+        if (size <= head_capacity) DOBA_EXPECT_EQUAL(result->body, "ok");
       }
       if (size > head_capacity) {
         DOBA_EXPECT(client.wait_for_close(std::chrono::seconds(3)));
@@ -134,7 +137,17 @@ DOBA_TEST("HTTP/1.1 preserves every query parameter at supported boundaries") {
                         [&calls](const request& req, response& res) {
                           calls.fetch_add(1);
                           res.ok_200();
-                          res.set_body(req.get_query_parameters_length());
+                          std::string observed;
+                          for (std::size_t i = 0;
+                               i < req.get_query_parameters_length(); ++i) {
+                            const std::string name = "p" + std::to_string(i);
+                            const auto field = req.get_query_parameter(name);
+                            if (!field)
+                              throw std::runtime_error("Missing query field");
+                            observed += std::string(field->first) + "=" +
+                                        std::string(field->second) + "\n";
+                          }
+                          res.set_body(observed);
                           return;
                         });
   http_server.start();
@@ -143,9 +156,13 @@ DOBA_TEST("HTTP/1.1 preserves every query parameter at supported boundaries") {
         max_query_parameters + 1}) {
     for (bool empty_pairs : {false, true}) {
       std::string wire = empty_pairs ? "GET /query?&&" : "GET /query?";
+      std::string expected;
       for (std::size_t index = 0; index < count; index++) {
         if (index != 0) wire += empty_pairs ? "&&" : "&";
-        wire += "p" + std::to_string(index) + "=v";
+        const std::string pair = "p" + std::to_string(index) + "=v" +
+                                 std::to_string(index);
+        wire += pair;
+        expected += pair + "\n";
       }
       if (empty_pairs) wire += "&&";
       wire += " HTTP/1.1\r\nHost: a\r\n\r\n";
@@ -160,7 +177,7 @@ DOBA_TEST("HTTP/1.1 preserves every query parameter at supported boundaries") {
                                               ? "HTTP/1.1 200 OK"
                                               : "HTTP/1.1 400 Bad Request");
         if (count <= max_query_parameters) {
-          DOBA_EXPECT_EQUAL(result->body, std::to_string(count));
+          DOBA_EXPECT_EQUAL(result->body, expected);
         }
       }
       if (count > max_query_parameters) {
@@ -181,10 +198,12 @@ DOBA_TEST("HTTP/1.1 enforces chunk extension and trailer wire limits") {
   tcpip_client client;
   const uint16_t port = client.find_available_port();
   DOBA_EXPECT(port != 0);
+  std::atomic<std::size_t> calls{0};
   http_server<> http_server({.receive_buffer_capacity = receive_capacity,
                              .ip = "127.0.0.1",
                              .port = std::to_string(port)});
-  http_server.add_route("POST", "/body", [](const request& req, response& res) {
+  http_server.add_route("POST", "/body", [&calls](const request& req, response& res) {
+    calls.fetch_add(1);
     echo_body(req, res);
   });
   http_server.start();
@@ -202,6 +221,7 @@ DOBA_TEST("HTTP/1.1 enforces chunk extension and trailer wire limits") {
           "POST /body HTTP/1.1\r\nHost: a\r\n"
           "Transfer-Encoding: chunked\r\n\r\n" +
           body;
+      const auto before = calls.load();
       DOBA_EXPECT(client.connect(port));
       DOBA_EXPECT(client.send_all(wire));
       const auto result = receive_http_response(client);
@@ -217,6 +237,7 @@ DOBA_TEST("HTTP/1.1 enforces chunk extension and trailer wire limits") {
       if (size > limit) {
         DOBA_EXPECT(client.wait_for_close(std::chrono::seconds(3)));
       }
+      DOBA_EXPECT_EQUAL(calls.load(), before + (size <= limit ? 1 : 0));
       client.close();
     }
   }
@@ -244,7 +265,10 @@ DOBA_TEST("HTTP/1.1 receives heads across one byte transport blocks") {
                               "\r\n\r\n"));
   const auto result = receive_http_response(client);
   DOBA_EXPECT(result.has_value());
-  if (result) DOBA_EXPECT_EQUAL(result->body, pad);
+  if (result) {
+    DOBA_EXPECT_EQUAL(result->status, "HTTP/1.1 200 OK");
+    DOBA_EXPECT_EQUAL(result->body, pad);
+  }
   client.close();
   server.stop();
 }

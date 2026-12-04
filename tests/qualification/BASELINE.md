@@ -64,7 +64,7 @@ The header lists were updated on 2026-11-10 after declarations were split and
 transports moved. The totals and floors above were kept. Unmapped platform
 alternatives are still listed. Raw exports, hashes and logs, including the
 failed timer run, are in `out/reliability/2026-11-04`.
-The [public coverage page](../../docs/coverage/README.md) keeps the release history.
+The [public coverage page](../../docs/content/performance/coverage.md) keeps the release history.
 
 <a name="next-coverage-driven-work"></a>
 <h2>
@@ -78,5 +78,5 @@ The [public coverage page](../../docs/coverage/README.md) keeps the release hist
 
 Start with missed common ownership/error paths, TCP cleanup/scheduling and TLS
 failures. Check why a path wasn't hit before excluding it. Wider native/TLS and
-filesystem fuzzing, allocation failures and longer stress runs are still on the
-[list](../security-audit.md#prioritized-remaining-work).
+filesystem fuzzing, allocation failures and longer stress runs remain useful
+follow-up work.

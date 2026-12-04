@@ -132,5 +132,12 @@ DOBA_TEST("check rejects weight boundaries") {
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
     DOBA_EXPECT(!accept_charset::check(source));
+    for (const auto& list : {
+             std::string(source) + ", utf-8, utf-8",
+             "utf-8, " + std::string(source) + ", utf-8",
+             "utf-8, utf-8, " + std::string(source)}) {
+      martianlabs::doba::tests::unit::test_helper::set_context(list);
+      DOBA_EXPECT(!accept_charset::check(list));
+    }
   }
 }

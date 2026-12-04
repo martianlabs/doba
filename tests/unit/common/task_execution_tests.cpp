@@ -36,6 +36,29 @@
 #include "test_helper.h"
 
 namespace {
+// Reentrancy remains outside the owner contract. Keep its defensive guard
+// intact when readiness and sleeping share one state representation.
+martianlabs::doba::common::task<> observe_running_execution(
+    martianlabs::doba::common::task_execution*& owner, bool& observed) {
+  observed = !owner->ready() && !owner->deadline() &&
+             !owner->resume(std::chrono::steady_clock::time_point::max());
+  co_return;
+}
+}  // namespace
+
+DOBA_TEST("controlled execution rejects accidental recursive resumption") {
+  using martianlabs::doba::common::task_execution;
+  task_execution* owner = nullptr;
+  bool observed = false;
+  task_execution work(observe_running_execution(owner, observed));
+  owner = &work;
+  DOBA_EXPECT(work.resume());
+  DOBA_EXPECT(observed);
+  DOBA_EXPECT(work.done());
+  DOBA_EXPECT(!work.error());
+}
+
+namespace {
 using martianlabs::doba::common::sleep_for;
 using martianlabs::doba::common::task;
 using martianlabs::doba::common::task_execution;

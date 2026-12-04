@@ -44,10 +44,14 @@ DOBA_TEST("check parses trailer names") {
   DOBA_EXPECT(trailer::check("ETag, Digest, X-Checksum", parsed));
   DOBA_EXPECT_EQUAL(parsed.elements.size(), 3u);
   DOBA_EXPECT_EQUAL(parsed.elements[0], "ETag");
+  DOBA_EXPECT_EQUAL(parsed.elements[1], "Digest");
+  DOBA_EXPECT_EQUAL(parsed.elements[2], "X-Checksum");
   const std::string padded = "xETag, Digesty";
   parsed_token_list bounded;
   DOBA_EXPECT(trailer::check(std::string_view(padded).substr(1, 12), bounded));
   DOBA_EXPECT_EQUAL(bounded.elements.size(), 2u);
+  DOBA_EXPECT_EQUAL(bounded.elements[0], "ETag");
+  DOBA_EXPECT_EQUAL(bounded.elements[1], "Digest");
   parsed_token_list empty;
   DOBA_EXPECT(trailer::check("", empty));
   DOBA_EXPECT(empty.elements.empty());
@@ -77,6 +81,7 @@ DOBA_TEST("interpret records trailer names") {
   DOBA_EXPECT_EQUAL(trailer::interpret(parsed, state, policy),
                     verdict::kAccept);
   DOBA_EXPECT_EQUAL(state.trailer_names.size(), 2u);
+  DOBA_EXPECT_EQUAL(state.trailer_names[0], "ETag");
   DOBA_EXPECT_EQUAL(state.trailer_names[1], "Digest");
 }
 

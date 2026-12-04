@@ -1,0 +1,26 @@
+<a id="retry-after"></a>
+
+# retry_after
+
+
+
+**Header:** [include/protocol/http/common/headers/retry_after.h](../../../../../../../include/protocol/http/common/headers/retry_after.h)
+
+Accepts nonempty decimal digits or a date accepted by `date::check`. It does not convert seconds, validate calendar ranges, or schedule a retry.
+
+<a id="api"></a>
+<a id="type-retry-after"></a>
+
+## retry_after
+
+Stateless checker in `martianlabs::doba::protocol::http::headers`.
+
+<a id="method-check"></a>
+
+## check
+
+```cpp
+static constexpr bool check(std::string_view sv);
+```
+
+Returns `true` when the supplied value passes the checks above, otherwise `false`. The checker borrows the text for the call and does not retain or modify it.

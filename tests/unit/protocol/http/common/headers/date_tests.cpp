@@ -108,6 +108,12 @@ DOBA_TEST("check rejects incomplete and corrupted date fields") {
       "Sun Nov  6 08:49:37 1994",
   };
   for (const auto seed : seeds) {
+    for (const char suffix : {'\0', ' ', 'x'}) {
+      martianlabs::doba::tests::unit::test_helper::set_context(
+          std::string(seed) + ", suffix " +
+          std::to_string(static_cast<unsigned char>(suffix)));
+      DOBA_EXPECT(!date::check(std::string(seed) + suffix));
+    }
     for (std::size_t position = 0; position < seed.size(); ++position) {
       martianlabs::doba::tests::unit::test_helper::set_context(
           std::string(seed) + ", position " + std::to_string(position));
@@ -166,6 +172,15 @@ DOBA_TEST("check recognizes all weekday and month names") {
       DOBA_EXPECT(date::check(imf));
       DOBA_EXPECT(date::check(rfc850));
       DOBA_EXPECT(date::check(asctime));
+      for (const auto& source : {imf, rfc850, asctime}) {
+        for (const auto position : {std::size_t{0}, source.find(month)}) {
+          std::string changed = source;
+          changed[position] =
+              static_cast<char>(changed[position] + ('a' - 'A'));
+          martianlabs::doba::tests::unit::test_helper::set_context(changed);
+          DOBA_EXPECT(!date::check(changed));
+        }
+      }
     }
   }
 }

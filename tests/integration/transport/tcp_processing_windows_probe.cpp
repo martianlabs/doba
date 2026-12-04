@@ -195,6 +195,7 @@ struct publication_engine {
   std::function<processing_result(publication_engine&, bool)> turn;
   clock_type::time_point due{};
   unsigned step{0};
+  std::shared_ptr<int> lifetime;
   // +=========================================================================+
   // | [>] set_on_send                                              ( public ) |
   // +-------------------------------------------------------------------------+
@@ -405,9 +406,12 @@ DOBA_TEST("Windows timer wake batches select at most 64 exact connections") {
   tests::scope_exit stop_timer([&] { timer.stop(); });
   auto factory = [] { return publication_engine{}; };
   const auto previous_arms = timer_arms.load();
+  std::vector<std::shared_ptr<detail::context<publication_engine>>> expected_owners;
+  std::array<bool, 65> seen{};
   for (unsigned i = 0; i < 65; ++i) {
     auto ctx = std::make_shared<detail::context<publication_engine>>(
         INVALID_SOCKET, 128, 128, factory, stopping, nullptr, nullptr);
+    expected_owners.push_back(ctx);
     DOBA_EXPECT(timer.replace(ctx, clock_type::now() - 1ms, i + 1));
   }
   std::size_t total = 0;
@@ -423,13 +427,17 @@ DOBA_TEST("Windows timer wake batches select at most 64 exact connections") {
     std::size_t count = 0;
     for (const auto& [ctx, version] : batch) {
       if (!ctx) continue;
-      DOBA_EXPECT(version != 0);
+      DOBA_EXPECT(version >= 1 && version <= 65);
+      DOBA_EXPECT(ctx == expected_owners[version - 1]);
+      DOBA_EXPECT(!seen[version - 1]);
+      seen[version - 1] = true;
       ++count;
     }
     DOBA_EXPECT_EQUAL(count, expected);
     total += count;
   }
   DOBA_EXPECT_EQUAL(total, 65U);
+  for (const bool delivered : seen) DOBA_EXPECT(delivered);
   // Already-due work must not wait for another timer tick.
   DOBA_EXPECT_EQUAL(timer_arms.load(), previous_arms);
 }
@@ -443,8 +451,12 @@ DOBA_TEST("Windows discards a queued timer wake after its connection closes") {
     release_timer.open();
   });
   std::atomic<unsigned> turns{0}, disconnected{0};
+  std::weak_ptr<int> first_owner;
+  std::atomic<unsigned> created{0};
   auto factory = [&] {
     publication_engine engine;
+    engine.lifetime = std::make_shared<int>(0);
+    if (created++ == 0) first_owner = engine.lifetime;
     engine.input = [](auto& current, auto bytes) {
       current.send("ok", {}, nullptr);
       return bytes == "a"
@@ -476,6 +488,8 @@ DOBA_TEST("Windows discards a queued timer wake after its connection closes") {
   DOBA_EXPECT(wait_until([] { return timer_seen.load(); }));
   peer.close();
   DOBA_EXPECT(wait_until([&] { return disconnected == 1; }));
+  // The queued timer packet is still held; it must not retain this engine.
+  DOBA_EXPECT(wait_until([&] { return first_owner.expired(); }));
   DOBA_EXPECT(peer.connect(port));
   DOBA_EXPECT(peer.send_all("s"));
   const auto next = peer.receive(2);

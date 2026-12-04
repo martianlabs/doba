@@ -26,6 +26,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -60,6 +61,18 @@ using martianlabs::doba::http_server;
 using namespace martianlabs::doba::protocol::http::v11;
 using martianlabs::doba::tests::integration::receive_http_response;
 using martianlabs::doba::tests::integration::tcpip_client;
+using martianlabs::doba::tests::integration::http_test_response;
+
+// Read only the head: the fixed-length GET payload is consumed after the gate.
+std::optional<http_test_response> receive_download_head(tcpip_client& client,
+                                                        std::size_t size) {
+  auto result = receive_http_response(client, true);
+  if (!result || result->status != "HTTP/1.1 200 OK" ||
+      result->header("Transfer-Encoding").has_value() ||
+      result->header("Content-Length").value_or("") != std::to_string(size))
+    return std::nullopt;
+  return result;
+}
 }  // namespace
 
 // +===========================================================================+
@@ -89,6 +102,7 @@ DOBA_TEST("HTTP static files preserve binary framing and HEAD") {
       client.send_all("HEAD /assets/file.bin HTTP/1.1\r\nHost: a\r\n\r\n"));
   auto head = receive_http_response(client, true);
   DOBA_EXPECT(head.has_value());
+  DOBA_EXPECT_EQUAL(head->status, "HTTP/1.1 200 OK");
   DOBA_EXPECT_EQUAL(head->header("Content-Length").value(),
                     std::to_string(body.size()));
   DOBA_EXPECT(head->body.empty());
@@ -96,16 +110,19 @@ DOBA_TEST("HTTP static files preserve binary framing and HEAD") {
       client.send_all("GET /assets/file.bin HTTP/1.1\r\nHost: a\r\n\r\n"));
   auto data = receive_http_response(client);
   DOBA_EXPECT(data.has_value());
+  DOBA_EXPECT_EQUAL(data->status, "HTTP/1.1 200 OK");
   DOBA_EXPECT_EQUAL(data->body, body);
   DOBA_EXPECT(
       client.send_all("GET /other/hello.txt HTTP/1.1\r\nHost: a\r\n\r\n"));
   auto other = receive_http_response(client);
   DOBA_EXPECT(other.has_value());
+  DOBA_EXPECT_EQUAL(other->status, "HTTP/1.1 200 OK");
   DOBA_EXPECT_EQUAL(other->body, "other");
   DOBA_EXPECT(
       client.send_all("GET /assets/override HTTP/1.1\r\nHost: a\r\n\r\n"));
   auto application = receive_http_response(client);
   DOBA_EXPECT(application.has_value());
+  DOBA_EXPECT_EQUAL(application->status, "HTTP/1.1 200 OK");
   DOBA_EXPECT_EQUAL(application->body, "application");
   DOBA_EXPECT(!client.has_data(std::chrono::milliseconds(50)));
   value.stop();
@@ -154,6 +171,7 @@ DOBA_TEST("HTTP static files reject escapes and expose current file contents") {
     DOBA_EXPECT(client.send_all("GET /file.txt HTTP/1.1\r\nHost: a\r\n\r\n"));
     const auto result = receive_http_response(client);
     DOBA_EXPECT(result.has_value());
+    DOBA_EXPECT_EQUAL(result->status, "HTTP/1.1 200 OK");
     DOBA_EXPECT_EQUAL(result->body, text);
   }
   value.stop();
@@ -164,7 +182,9 @@ DOBA_TEST("HTTP static files reject escapes and expose current file contents") {
 // +---------------------------------------------------------------------------+
 DOBA_TEST("HTTP static files handle concurrent and abandoned downloads") {
   file_directory directory;
-  const std::string body(262145, 'x');
+  std::string body(262145, '\0');
+  for (std::size_t i = 0; i < body.size(); ++i)
+    body[i] = static_cast<char>((i * 37 + i / 97) % 256);
   directory.write("large", body);
   tcpip_client port_probe;
   const auto port = port_probe.find_available_port();
@@ -176,6 +196,8 @@ DOBA_TEST("HTTP static files handle concurrent and abandoned downloads") {
     tcpip_client abandoned;
     DOBA_EXPECT(abandoned.connect(port));
     DOBA_EXPECT(abandoned.send_all("GET /large HTTP/1.1\r\nHost: a\r\n\r\n"));
+    const auto started = receive_download_head(abandoned, body.size());
+    DOBA_EXPECT(started.has_value());
     abandoned.close();
   }
   std::atomic<unsigned int> completed{0};
@@ -189,7 +211,8 @@ DOBA_TEST("HTTP static files handle concurrent and abandoned downloads") {
           return;
         }
         auto result = receive_http_response(client);
-        if (result && result->body == body) completed++;
+        if (result && result->status == "HTTP/1.1 200 OK" &&
+            result->body == body) completed++;
       });
     }
   }
@@ -206,6 +229,7 @@ DOBA_TEST("HTTP cached files preserve pipelines conditions and byte ranges") {
   auto cache = std::make_shared<static_file_cache>();
   tcpip_client client;
   const auto port = client.find_available_port();
+  DOBA_EXPECT(port != 0);
   http_server<> server({.ip = "127.0.0.1", .port = std::to_string(port)});
   server.add_controller<static_file_server>(
       "/", directory.path(),
@@ -215,27 +239,29 @@ DOBA_TEST("HTTP cached files preserve pipelines conditions and byte ranges") {
   DOBA_EXPECT(client.send_all("GET /file.txt HTTP/1.1\r\nHost: a\r\n\r\n"));
   auto first = receive_http_response(client);
   DOBA_EXPECT(first.has_value());
+  DOBA_EXPECT_EQUAL(first->status, "HTTP/1.1 200 OK");
   const auto tag = std::string(first->header("ETag").value());
   DOBA_EXPECT(!tag.starts_with("W/"));
   DOBA_EXPECT(client.send_all(
       "GET /file.txt HTTP/1.1\r\nHost: a\r\nIf-None-Match: " + tag +
-      "\r\n\r\n"));
+      "\r\n\r\nGET /file.txt HTTP/1.1\r\nHost: a\r\nRange: bytes=3-6\r\nIf-Range: " +
+      tag + "\r\n\r\n"));
   auto unchanged = receive_http_response(client);
   DOBA_EXPECT(unchanged.has_value());
   DOBA_EXPECT_EQUAL(unchanged->status, "HTTP/1.1 304 Not Modified");
   DOBA_EXPECT(unchanged->body.empty());
   DOBA_EXPECT_EQUAL(unchanged->header("ETag").value(), tag);
-  DOBA_EXPECT(client.send_all(
-      "GET /file.txt HTTP/1.1\r\nHost: a\r\nRange: bytes=3-6\r\nIf-Range: " +
-      tag + "\r\n\r\n"));
   auto part = receive_http_response(client);
   DOBA_EXPECT(part.has_value());
+  DOBA_EXPECT_EQUAL(part->status, "HTTP/1.1 206 Partial Content");
+  DOBA_EXPECT_EQUAL(part->header("Content-Length").value(), "4");
   DOBA_EXPECT_EQUAL(part->body, "3456");
   DOBA_EXPECT_EQUAL(part->header("Content-Range").value(), "bytes 3-6/10");
   DOBA_EXPECT(client.send_all(
       "HEAD /file.txt HTTP/1.1\r\nHost: a\r\nAccept-Encoding: gzip\r\n\r\n"));
   auto head = receive_http_response(client, true);
   DOBA_EXPECT(head.has_value());
+  DOBA_EXPECT_EQUAL(head->status, "HTTP/1.1 200 OK");
   DOBA_EXPECT_EQUAL(head->header("Content-Encoding").value(), "gzip");
   DOBA_EXPECT_EQUAL(head->header("Content-Length").value(), "10");
   DOBA_EXPECT(head->body.empty());
@@ -246,6 +272,7 @@ DOBA_TEST("HTTP cached files preserve pipelines conditions and byte ranges") {
   DOBA_EXPECT(client.send_all("GET /file.txt HTTP/1.1\r\nHost: a\r\n\r\n"));
   auto changed = receive_http_response(client);
   DOBA_EXPECT(changed.has_value());
+  DOBA_EXPECT_EQUAL(changed->status, "HTTP/1.1 200 OK");
   DOBA_EXPECT_EQUAL(changed->body, "abcdefghij");
   DOBA_EXPECT(changed->header("ETag").value() != tag);
   fs::rename(directory.path() / "file.txt", directory.path() / "previous");
@@ -268,41 +295,79 @@ DOBA_TEST("HTTP cached files preserve pipelines conditions and byte ranges") {
 
 DOBA_TEST(
     "HTTP cached downloads survive invalidation disconnect and shutdown") {
+  using martianlabs::doba::tests::manual_event;
+  using martianlabs::doba::tests::scope_exit;
   file_directory directory;
-  const std::string body(128 * 1024, 'q');
+  std::string body(128 * 1024, '\0');
+  for (std::size_t i = 0; i < body.size(); ++i)
+    body[i] = static_cast<char>((i * 37 + i / 97) % 256);
   directory.write("file", body);
   auto cache = std::make_shared<static_file_cache>();
+  const auto root = fs::canonical(directory.path()).generic_u8string();
+  const auto key = std::string(root.begin(), root.end()) + '\0' + "file";
   tcpip_client probe;
   const auto port = probe.find_available_port();
+  DOBA_EXPECT(port != 0);
   http_server<> server({.ip = "127.0.0.1", .port = std::to_string(port)});
   server.add_controller<static_file_server>(
       "/", directory.path(), static_file_policies{.cache = cache});
   server.start();
-  std::atomic<unsigned> complete{0};
+  std::atomic<unsigned> complete{0}, heads{0};
+  manual_event ready, release;
   {
     std::vector<std::jthread> clients;
-    for (unsigned i = 0; i < 8; ++i)
+    scope_exit cleanup([&] { release.open(); });
+    for (unsigned i = 0; i < 8; ++i) {
       clients.emplace_back([&, i] {
         tcpip_client client;
         if (!client.connect(port) ||
-            !client.send_all("GET /file HTTP/1.1\r\nHost: a\r\n\r\n")) {
-          return;
-        }
+            !client.send_all("GET /file HTTP/1.1\r\nHost: a\r\n\r\n")) return;
+        const auto started = receive_download_head(client, body.size());
+        if (!started) return;
         if (i == 0) {
           client.close();
           return;
         }
-        auto result = receive_http_response(client);
-        if (result && result->body == body) ++complete;
+        if (heads.fetch_add(1) + 1 == 7) ready.open();
+        if (!release.wait_for()) return;
+        const auto bytes = client.receive(body.size());
+        if (bytes && *bytes == body) ++complete;
       });
-    for (int i = 0; i < 30; ++i) {
-      cache->clear();
-      std::this_thread::yield();
     }
+    DOBA_EXPECT(ready.wait_for());
+    const auto snapshot = cache->find(key);
+    DOBA_EXPECT(snapshot != nullptr);
+    const auto tag = snapshot->etag;
+    cache->clear();
+    DOBA_EXPECT(!cache->find(key));
+    DOBA_EXPECT_EQUAL(snapshot->bytes, body);
+    DOBA_EXPECT_EQUAL(snapshot->etag, tag);
+    release.open();
   }
+  DOBA_EXPECT_EQUAL(complete.load(), 7);
+  // stop() closes active channels; queued payload may be complete or partial.
+  tcpip_client interrupted;
+  DOBA_EXPECT(interrupted.connect(port));
+  DOBA_EXPECT(interrupted.send_all("GET /file HTTP/1.1\r\nHost: a\r\n\r\n"));
+  DOBA_EXPECT(receive_download_head(interrupted, body.size()).has_value());
   server.stop();
   cache->clear();
-  DOBA_EXPECT_EQUAL(complete.load(), 7);
+  std::size_t consumed = 0;
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+  for (;;) {
+    const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+        deadline - std::chrono::steady_clock::now());
+    DOBA_EXPECT(remaining.count() > 0);
+    const auto bytes = interrupted.receive_some(8192, remaining);
+    if (!bytes) {
+      DOBA_EXPECT(interrupted.error() == "eof" ||
+                  (interrupted.error() == "socket" && interrupted.connection_reset()));
+      break;
+    }
+    DOBA_EXPECT(bytes->size() <= body.size() - consumed);
+    DOBA_EXPECT_EQUAL(*bytes, std::string_view(body).substr(consumed, bytes->size()));
+    consumed += bytes->size();
+  }
 }
 
 // +===========================================================================+
@@ -316,6 +381,7 @@ DOBA_TEST("HTTP cached files bypass a blocked loader on a single worker") {
   auto cache = std::make_shared<static_file_cache>();
   tcpip_client client;
   const auto port = client.find_available_port();
+  DOBA_EXPECT(port != 0);
   http_server<> server(
       {.worker_count = 1, .ip = "127.0.0.1", .port = std::to_string(port)});
   server.add_controller<static_file_server>(
@@ -341,12 +407,21 @@ DOBA_TEST("HTTP cached files bypass a blocked loader on a single worker") {
     DOBA_EXPECT(client.send_all("GET /file HTTP/1.1\r\nHost: a\r\n\r\n"));
     auto result = receive_http_response(client);
     DOBA_EXPECT(result.has_value());
+    DOBA_EXPECT_EQUAL(result->status, "HTTP/1.1 200 OK");
     DOBA_EXPECT_EQUAL(result->body, body);
   }
-  server.stop();
   release.open();
   loader.join();
   DOBA_EXPECT(!cache->find(key));
+  DOBA_EXPECT(client.send_all("GET /file HTTP/1.1\r\nHost: a\r\n\r\n"));
+  const auto cached = receive_http_response(client);
+  DOBA_EXPECT(cached.has_value());
+  DOBA_EXPECT_EQUAL(cached->status, "HTTP/1.1 200 OK");
+  DOBA_EXPECT_EQUAL(cached->body, "other");
+  DOBA_EXPECT(cached->header("ETag").has_value());
+  DOBA_EXPECT(!cached->header("ETag")->starts_with("W/"));
+  DOBA_EXPECT(cache->find(key) != nullptr);
+  server.stop();
 }
 
 // +===========================================================================+
@@ -354,13 +429,20 @@ DOBA_TEST("HTTP cached files bypass a blocked loader on a single worker") {
 // +---------------------------------------------------------------------------+
 DOBA_TEST(
     "HTTP cached files complete repeated concurrent invalidation cycles") {
+  using martianlabs::doba::tests::manual_event;
+  using martianlabs::doba::tests::scope_exit;
   file_directory directory;
-  const std::string body(32768, 'c');
+  std::string body(32768, '\0');
+  for (std::size_t i = 0; i < body.size(); ++i)
+    body[i] = static_cast<char>((i * 37 + i / 97) % 256);
   directory.write("file", body);
   auto cache = std::make_shared<static_file_cache>(
       martianlabs::doba::common::cache_policies{.max_loads = 1});
+  const auto root = fs::canonical(directory.path()).generic_u8string();
+  const auto key = std::string(root.begin(), root.end()) + '\0' + "file";
   tcpip_client probe;
   const auto port = probe.find_available_port();
+  DOBA_EXPECT(port != 0);
   http_server<> server({.worker_count = kSocketWorkers,
                         .ip = "127.0.0.1",
                         .port = std::to_string(port)});
@@ -369,24 +451,40 @@ DOBA_TEST(
   server.start();
   for (unsigned repeat = 0; repeat < 3; ++repeat) {
     cache->clear();
-    std::atomic<unsigned> completed{0};
-    {
-      std::vector<std::jthread> clients;
-      for (unsigned i = 0; i < 8; ++i)
-        clients.emplace_back([&] {
-          tcpip_client client;
-          if (!client.connect(port)) return;
-          for (unsigned request_index = 0; request_index < 20;
-               ++request_index) {
-            if (!client.send_all("GET /file HTTP/1.1\r\nHost: a\r\n\r\n"))
-              return;
-            auto result = receive_http_response(client);
-            if (!result || result->body != body) return;
-            ++completed;
-            std::this_thread::yield();
-          }
-        });
+    std::atomic<unsigned> completed{0}, heads{0};
+    manual_event ready, release;
+    std::vector<std::jthread> clients;
+    scope_exit cleanup([&] { release.open(); });
+    for (unsigned i = 0; i < 8; ++i) {
+      clients.emplace_back([&] {
+        tcpip_client client;
+        if (!client.connect(port) ||
+            !client.send_all("GET /file HTTP/1.1\r\nHost: a\r\n\r\n")) return;
+        if (!receive_download_head(client, body.size())) return;
+        if (heads.fetch_add(1) + 1 == 8) ready.open();
+        if (!release.wait_for()) return;
+        auto bytes = client.receive(body.size());
+        if (!bytes || *bytes != body) return;
+        ++completed;
+        for (unsigned request_index = 1; request_index < 20; ++request_index) {
+          if (!client.send_all("GET /file HTTP/1.1\r\nHost: a\r\n\r\n")) return;
+          const auto result = receive_http_response(client);
+          if (!result || result->status != "HTTP/1.1 200 OK" || result->body != body)
+            return;
+          ++completed;
+        }
+      });
     }
+    DOBA_EXPECT(ready.wait_for());
+    const auto snapshot = cache->find(key);
+    DOBA_EXPECT(snapshot != nullptr);
+    const auto tag = snapshot->etag;
+    cache->clear();
+    DOBA_EXPECT(!cache->find(key));
+    DOBA_EXPECT_EQUAL(snapshot->bytes, body);
+    DOBA_EXPECT_EQUAL(snapshot->etag, tag);
+    release.open();
+    for (auto& client : clients) client.join();
     DOBA_EXPECT_EQUAL(completed.load(), 160);
   }
   server.stop();

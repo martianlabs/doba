@@ -26,6 +26,7 @@
 #define martianlabs_doba_tests_qualification_coverage_union_h
 
 #include <array>
+#include <charconv>
 #include <cstdint>
 #include <set>
 
@@ -73,8 +74,12 @@ inline void merge(coverage_files& files, const json& document,
           key[index] = static_cast<unsigned>(number);
         }
         auto& outcomes = file.branches[key];
-        outcomes[0] = outcomes[0] || branch[size_t{4}].number() > 0;
-        outcomes[1] = outcomes[1] || branch[size_t{5}].number() > 0;
+        for (size_t side = 0; side < 2; ++side) {
+          const auto count = branch[side + 4].number();
+          require(std::isfinite(count) && count >= 0,
+                  "Invalid LLVM branch hit count");
+          outcomes[side] = outcomes[side] || count > 0;
+        }
       }
     }
   }
@@ -87,10 +92,19 @@ inline void merge(coverage_files& files, const json& document,
     else if (!name.empty() && line.starts_with("DA:")) {
       auto comma = line.find(',');
       require(comma != std::string::npos, "Invalid LCOV line");
-      auto number = std::stoul(line.substr(3, comma - 3));
-      require(number > 0 && number <= UINT32_MAX, "Invalid LCOV source line");
-      double count = std::stod(line.substr(comma + 1));
-      require(std::isfinite(count) && count >= 0, "Invalid LCOV hit count");
+      unsigned number = 0;
+      auto parsed = std::from_chars(line.data() + 3, line.data() + comma, number);
+      require(parsed.ec == std::errc{} && parsed.ptr == line.data() + comma &&
+                  number > 0,
+              "Invalid LCOV source line");
+      const auto checksum = line.find(',', comma + 1);
+      const auto end = line.data() +
+                       (checksum == std::string::npos ? line.size() : checksum);
+      double count = 0;
+      auto hits = std::from_chars(line.data() + comma + 1, end, count);
+      require(hits.ec == std::errc{} && hits.ptr == end &&
+                  std::isfinite(count) && count >= 0,
+              "Invalid LCOV hit count");
       auto& previous = files[name].lines[static_cast<unsigned>(number)];
       previous = std::max(previous, count);
     }

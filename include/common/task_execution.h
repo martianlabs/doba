@@ -54,12 +54,19 @@ class task_execution {
       throw std::invalid_argument("Empty task");
     }
     auto& promise = handle_.promise();
-    promise.scheduler = {
-        this,
-        [](void* owner) { static_cast<task_execution*>(owner)->ready_ = true; },
-        [](void* owner, clock::time_point due) {
-          static_cast<task_execution*>(owner)->deadline_ = due;
-        }};
+    promise.scheduler = {this,
+                         [](void* owner, std::coroutine_handle<> active,
+                            clock::time_point due, bool sleeping) noexcept {
+                           auto& self = *static_cast<task_execution*>(owner);
+                           self.active_ = active;
+                           if (sleeping) {
+                             self.deadline_ = due;
+                             self.state_ = state::kSleeping;
+                           } else {
+                             self.state_ = state::kReady;
+                           }
+                         }};
+    active_ = handle_;
   }
   task_execution(const task_execution&) = delete;
   task_execution(task_execution&&) = delete;
@@ -73,20 +80,22 @@ class task_execution {
   // | [>] resume                                                   ( public ) |
   // +-------------------------------------------------------------------------+
   bool resume(clock::time_point now = clock::now()) {
-    if (done() || (!ready_ && (!deadline_ || now < *deadline_))) {
+    // Do not inspect a coroutine handle while its body is executing.
+    if ((state_ != state::kReady &&
+         (state_ != state::kSleeping || now < deadline_)) ||
+        done()) {
       return false;
     }
-    ready_ = false;
-    deadline_.reset();
-    handle_.resume();
+    state_ = state::kRunning;
+    active_.resume();
     return true;
   }
   // +=========================================================================+
   // | [>] cancel                                                   ( public ) |
   // +-------------------------------------------------------------------------+
   void cancel() noexcept {
-    ready_ = false;
-    deadline_.reset();
+    state_ = state::kRunning;
+    active_ = {};
     if (auto handle = std::exchange(handle_, {})) {
       handle.destroy();
     }
@@ -98,12 +107,12 @@ class task_execution {
   // +=========================================================================+
   // | [>] ready                                                    ( public ) |
   // +-------------------------------------------------------------------------+
-  bool ready() const noexcept { return ready_; }
+  bool ready() const noexcept { return state_ == state::kReady; }
   // +=========================================================================+
   // | [>] deadline                                                 ( public ) |
   // +-------------------------------------------------------------------------+
   std::optional<clock::time_point> deadline() const noexcept {
-    return deadline_;
+    return state_ == state::kSleeping ? std::optional{deadline_} : std::nullopt;
   }
   // +=========================================================================+
   // | [>] error                                                    ( public ) |
@@ -117,8 +126,12 @@ class task_execution {
   // | [>] ATTRIBUTEs                                              ( private ) |
   // +-------------------------------------------------------------------------+
   task<void>::handle_type handle_;
-  bool ready_{true};
-  std::optional<clock::time_point> deadline_;
+  std::coroutine_handle<> active_{};
+  // Readiness and a sleeping deadline are mutually exclusive. Keeping one
+  // state avoids a second flag and preserves the original execution size.
+  enum class state : unsigned char { kReady, kRunning, kSleeping };
+  clock::time_point deadline_{};
+  state state_{state::kReady};
 };
 }  // namespace martianlabs::doba::common
 

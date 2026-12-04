@@ -50,6 +50,8 @@ DOBA_TEST("check parses connection options") {
   DOBA_EXPECT(
       connection::check(std::string_view(padded).substr(1, 17), bounded));
   DOBA_EXPECT_EQUAL(bounded.elements.size(), 2u);
+  DOBA_EXPECT_EQUAL(bounded.elements[0], "keep-alive");
+  DOBA_EXPECT_EQUAL(bounded.elements[1], "close");
   parsed_token_list empty;
   DOBA_EXPECT(connection::check("", empty));
   DOBA_EXPECT(empty.elements.empty());
@@ -81,6 +83,9 @@ DOBA_TEST("interpret applies all connection options") {
   DOBA_EXPECT_EQUAL(connection::interpret(parsed, state, policy),
                     verdict::kAccept);
   DOBA_EXPECT_EQUAL(state.options.size(), 3u);
+  DOBA_EXPECT_EQUAL(state.options[0], "keep-alive");
+  DOBA_EXPECT_EQUAL(state.options[1], "CLOSE");
+  DOBA_EXPECT_EQUAL(state.options[2], "Upgrade");
   DOBA_EXPECT(state.close_requested);
   DOBA_EXPECT(!state.persistent);
 }

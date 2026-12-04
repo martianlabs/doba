@@ -22,6 +22,7 @@
 // implied. See the License for the specific language governing
 // permissions and limitations under the License.
 
+#include <initializer_list>
 #include <limits>
 
 #include "common/date_server_helpers.h"
@@ -71,13 +72,18 @@ DOBA_TEST("utc conversion preserves calendar boundaries") {
 }
 
 // +===========================================================================+
-// | [>] utc conversion reports success                          ( test-case ) |
+// | [>] utc conversion overwrites reused output                 ( test-case ) |
 // +---------------------------------------------------------------------------+
-DOBA_TEST("utc conversion reports success") {
-  time_t timestamp = 0;
+DOBA_TEST("utc conversion overwrites a reused calendar") {
   struct tm output{};
-  DOBA_EXPECT(gm_time(&output, &timestamp));
-  DOBA_EXPECT_EQUAL(output.tm_year, 70);
+  for (const time_t timestamp : {time_t{951782400}, time_t{0}, time_t{951782400}}) {
+    DOBA_EXPECT(gm_time(&output, &timestamp));
+    const bool leap_day = timestamp != 0;
+    DOBA_EXPECT_EQUAL(output.tm_year, leap_day ? 100 : 70);
+    DOBA_EXPECT_EQUAL(output.tm_mon, leap_day ? 1 : 0);
+    DOBA_EXPECT_EQUAL(output.tm_mday, leap_day ? 29 : 1);
+    DOBA_EXPECT_EQUAL(output.tm_yday, leap_day ? 59 : 0);
+  }
 }
 
 // +===========================================================================+
@@ -87,12 +93,4 @@ DOBA_TEST("utc conversion reports out-of-range timestamps") {
   const auto timestamp = std::numeric_limits<time_t>::max();
   struct tm output{};
   DOBA_EXPECT(!gm_time(&output, &timestamp));
-}
-
-// +===========================================================================+
-// | [>] date helper selects the platform conversion             ( test-case ) |
-// +---------------------------------------------------------------------------+
-DOBA_TEST("date helper selects the platform conversion") {
-  const auto conversion = &gm_time;
-  DOBA_EXPECT(conversion != nullptr);
 }

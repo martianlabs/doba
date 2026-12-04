@@ -11,9 +11,8 @@
 Run the suite, look at what it missed, then make failures happen on purpose.
 These tools help with the last two steps.
 
-Start with the [coverage snapshot](BASELINE.md) for numbers,
-[policy checks](POLICIES.md) for limits, or the [test review](../security-audit.md)
-for things we still want to push harder.
+Start with the [coverage snapshot](BASELINE.md) for numbers or
+[policy checks](POLICIES.md) for limits.
 
 <a name="source-coverage"></a>
 <h2>
@@ -48,7 +47,7 @@ The tool streams progress and keeps commands, versions, hashes and test logs.
 
 <a name="aggregation-and-denominator"></a>
 
-### <a href="../../resources/docs/reference/entry-accent.svg#gh-light-mode-only"><img src="../../resources/docs/reference/entry-accent.svg" alt="" width="4" height="20"></a><a href="../../resources/docs/reference/entry-accent-dark.svg#gh-dark-mode-only"><img src="../../resources/docs/reference/entry-accent-dark.svg" alt="" width="4" height="20"></a> How we count
+###  How we count
 
 doba lives in headers, so the same code can appear in many executables.
 We export each executable with its own profiles, then combine the results:
@@ -70,7 +69,7 @@ run, even if the tool managed to write a report.
 
 <a name="regression-gates"></a>
 
-### <a href="../../resources/docs/reference/entry-accent.svg#gh-light-mode-only"><img src="../../resources/docs/reference/entry-accent.svg" alt="" width="4" height="20"></a><a href="../../resources/docs/reference/entry-accent-dark.svg#gh-dark-mode-only"><img src="../../resources/docs/reference/entry-accent-dark.svg" alt="" width="4" height="20"></a> Keep coverage from slipping
+###  Keep coverage from slipping
 
 The reviewed [Linux](baselines/linux.json) and [Windows](baselines/windows.json)
 baselines set a floor for each module. Losing a measured header or adding an
@@ -104,6 +103,17 @@ Only use `--tls` when that build has TLS enabled.
 Missing or skipped groups, empty selections, timeouts, assertions and sanitizer
 reports all fail the campaign. The seed fixes **test order**, not OS thread
 scheduling. `results.json` records what actually ran.
+
+`doba_resource_contract_tests` runs in its own process. It observes C++ heap
+requests around prepared fixtures, pending-response rejection, native admission,
+send-block sizes and date-thread cleanup after failed starts. A calibrated
+allocation replacement is linked only to this executable. It measures selected
+bounds; it doesn't measure RSS, external allocators or an exact count of byte
+copies. Reserved response storage must be reused without a new heap request.
+
+Resource/ownership checks and TLS configuration/middleware are explicit campaign
+groups too. The full HttpArena adapter has its own native CI job; a plain adapter
+build doesn't qualify JSON, compression or TLS.
 
 <a name="ci-budgets"></a>
 <h2>
@@ -162,5 +172,5 @@ could already be due, making an immediate turn perfectly valid.
 We fixed the expectation and kept separate controlled checks for future timers,
 already-due work, early IOCP dequeue, two failed timer posts and stale wakes.
 The failed log stays with the later runs. The [snapshot](BASELINE.md) records
-the results; [remaining work](../security-audit.md#prioritized-remaining-work)
-includes wider fault injection and longer stress tests.
+the results. Wider fault injection and longer stress tests remain useful
+follow-up work.

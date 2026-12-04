@@ -56,6 +56,7 @@ class process {
   temporary_directory directory_;
   int code_{-1};
   bool finished_{};
+  bool stop_requested_{};
 #ifdef _WIN32
   HANDLE child_{};
   HANDLE input_{};
@@ -93,6 +94,7 @@ class process {
 #else
   pid_t child_{-1};
   int input_{-1};
+  int signal_{};
 #endif
 
  public:
@@ -274,7 +276,8 @@ class process {
     } while (result < 0 && errno == EINTR);
     require(result >= 0, "Cannot reap child");
     if (!result) return false;
-    code_ = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+    signal_ = WIFSIGNALED(status) ? WTERMSIG(status) : 0;
+    code_ = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + signal_;
 #endif
     finished_ = true;
     return true;
@@ -291,15 +294,49 @@ class process {
     return code_;
   }
   // +=========================================================================+
-  // | [>] terminate                                                ( public ) |
+  // | [>] stop                                                     ( public ) |
   // +-------------------------------------------------------------------------+
-  void terminate() noexcept {
-    if (finished_) return;
+  // Check the final status and diagnostics even when the child already exited.
+  void stop(clock::duration timeout = 5s) {
 #ifdef _WIN32
-    if (child_) TerminateProcess(child_, 1);
+    // Keep requested termination distinct from an ordinary exit(1).
+    constexpr DWORD stop_code = 0xd0ba;
+    if (!poll()) {
+      stop_requested_ = TerminateProcess(child_, stop_code) != 0;
+      require(stop_requested_ || poll(), "Cannot terminate child");
+    }
 #else
-    if (child_ > 0) ::kill(child_, SIGTERM);
+    if (!poll()) {
+      stop_requested_ = ::kill(child_, SIGTERM) == 0;
+      require(stop_requested_ || (errno == ESRCH && poll()),
+              "Cannot terminate child");
+    }
 #endif
+    int code;
+    try {
+      code = wait(timeout);
+    } catch (const std::exception& error) {
+      const std::string failure = error.what();
+      kill();
+      std::string cleanup;
+      try {
+        wait(5s);
+      } catch (const std::exception& cleanup_error) {
+        cleanup = "\nChild cleanup failed: " + std::string(cleanup_error.what());
+      }
+      throw std::runtime_error(failure + cleanup + '\n' + output() + '\n' +
+                               errors());
+    }
+    const auto diagnostics = output() + '\n' + errors();
+    clean_diagnostics(diagnostics);
+#ifdef _WIN32
+    const bool expected =
+        code == 0 || (stop_requested_ && code == static_cast<int>(stop_code));
+#else
+    const bool expected = code == 0 || (stop_requested_ && signal_ == SIGTERM);
+#endif
+    require(expected, "Unexpected child exit during stop: " +
+                          std::to_string(code) + '\n' + diagnostics);
   }
   // +=========================================================================+
   // | [>] kill                                                     ( public ) |

@@ -97,6 +97,17 @@ DOBA_TEST("check handles string view boundaries") {
   padded += "suffix";
   DOBA_EXPECT(
       x_keep_alive::check(std::string_view(padded.data(), seed.size())));
+  for (unsigned int byte = 0; byte <= 255; ++byte) {
+    std::string source = "note=\"";
+    source += static_cast<char>(byte);
+    source += '"';
+    const bool expected = byte == '\t' || byte == ' ' || byte == '!' ||
+                          (byte >= 0x23 && byte <= 0x5b) ||
+                          (byte >= 0x5d && byte <= 0x7e) || byte >= 0x80;
+    martianlabs::doba::tests::unit::test_helper::set_context(
+        "quoted byte " + std::to_string(byte));
+    DOBA_EXPECT_EQUAL(x_keep_alive::check(source), expected);
+  }
 }
 
 // +===========================================================================+
@@ -108,6 +119,7 @@ DOBA_TEST("check accepts authentication parameter boundaries") {
       "a\t=\t\"x,y;z\"",
       ",,a=\"x\\\"y\",,b=z,",
       "a=\"x\\\\y\"",
+      "first=one, second=two, third=three",
   };
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
@@ -125,5 +137,14 @@ DOBA_TEST("check rejects authentication parameter boundaries") {
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
     DOBA_EXPECT(!x_keep_alive::check(source));
+  }
+  for (const auto invalid : {"bad", "=bad", "bad=", "bad=\"x\"junk"}) {
+    for (const auto& list : {
+             std::string(invalid) + ", second=two, third=three",
+             "first=one, " + std::string(invalid) + ", third=three",
+             "first=one, second=two, " + std::string(invalid)}) {
+      martianlabs::doba::tests::unit::test_helper::set_context(list);
+      DOBA_EXPECT(!x_keep_alive::check(list));
+    }
   }
 }

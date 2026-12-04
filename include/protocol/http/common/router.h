@@ -54,13 +54,16 @@ namespace martianlabs::doba::protocol::http {
 // | RSty - response being used                                                |
 // +---------------------------------------------------------------------------+
 // /////////////////////////////////////////////////////////////////////////////
-template <typename RQty, typename RSty>
+template <typename RQty, typename RSty, typename MWty>
 class router {
  public:
   // +=========================================================================+
   // | [>] CONSTRUCTORs/DESTRUCTORs                                 ( public ) |
   // +-------------------------------------------------------------------------+
   router() = default;
+  explicit router(MWty middleware) : middleware_(std::move(middleware)) {}
+  using middleware_type = MWty;
+  const MWty& middleware() const noexcept { return middleware_; }
   router(const router&) = delete;
   router(router&&) noexcept = delete;
   ~router() = default;
@@ -78,7 +81,25 @@ class router {
   template <typename Hty>
     requires detail::router_handler_lambda<Hty>
   void add(std::string_view method, std::string_view route, Hty handler) {
-    add(method, route, std::move(handler), {});
+    add(method, route, std::move(handler),
+        std::function<auth::authentication_result(const RQty&)>{});
+  }
+  template <typename Hty, typename... Mty>
+    requires detail::router_handler_lambda<Hty>
+  void add(std::string_view method, std::string_view route, Hty handler,
+           middleware_chain<Mty...> middleware,
+           std::function<auth::authentication_result(const RQty&)>
+               authenticate = {}) {
+    if constexpr (sizeof...(Mty) == 0) {
+      add(method, route, std::move(handler), std::move(authenticate));
+    } else {
+      using signature =
+          detail::router_handler_signature<decltype(&Hty::operator())>;
+      add(method, route,
+          signature::template with_middleware<RQty, RSty>(
+              std::move(middleware), std::move(handler),
+              std::move(authenticate)));
+    }
   }
   // +=========================================================================+
   // | [>] add                                                      ( public ) |
@@ -93,6 +114,9 @@ class router {
     signature::template check<RQty, RSty>();
     constexpr bool asynchronous =
         std::same_as<typename signature::return_type, common::task<void>>;
+    static_assert(
+        MWty::empty || MWty::template asynchronous<RQty, RSty> || !asynchronous,
+        "Synchronous global middleware cannot wrap an asynchronous route");
     constexpr std::size_t handler_parameter_count = signature::parameter_count;
     const std::size_t wildcard_position = route.find('*');
     const bool is_wildcard = wildcard_position != std::string_view::npos &&
@@ -189,7 +213,7 @@ class router {
     for (const auto& entry : wildcard_handlers_) {
       wildcard_sizes.push_back(entry.second.size());
     }
-    detail::router_controller_routes<RQty, RSty, CTty> routes(instance);
+    detail::router_controller_routes<RQty, RSty, CTty, router> routes(instance);
     try {
       instance->register_routes(routes);
       if (routes.empty()) {
@@ -384,6 +408,12 @@ class router {
   // | [>] ATTRIBUTEs                                              ( private ) |
   // +-------------------------------------------------------------------------+
   std::vector<handler_pair> handlers_;
+#ifdef _MSC_VER
+  [[msvc::no_unique_address]]
+#else
+  [[no_unique_address]]
+#endif
+  MWty middleware_;
   std::vector<parametrized_handler_pair> parametrized_handlers_;
   std::vector<handler_pair> wildcard_handlers_;
 };

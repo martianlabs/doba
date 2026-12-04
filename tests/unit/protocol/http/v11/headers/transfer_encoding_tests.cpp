@@ -86,16 +86,23 @@ DOBA_TEST("interpret applies transfer policies") {
                     verdict::kAccept);
   DOBA_EXPECT(state.chunked);
   DOBA_EXPECT_EQUAL(state.transfer_codings.size(), 2u);
+  DOBA_EXPECT_EQUAL(state.transfer_codings[0], "gzip");
+  DOBA_EXPECT_EQUAL(state.transfer_codings[1], "CHUNKED");
   policy.allow_chunked = false;
   martianlabs::doba::protocol::http::v11::connection denied;
   DOBA_EXPECT_EQUAL(transfer_encoding::interpret(parsed, denied, policy),
                     verdict::kReject);
+  DOBA_EXPECT_EQUAL(denied.transfer_codings.size(), 2u);
+  DOBA_EXPECT_EQUAL(denied.transfer_codings[0], "gzip");
+  DOBA_EXPECT_EQUAL(denied.transfer_codings[1], "CHUNKED");
+  DOBA_EXPECT(denied.chunked);
   policy.allow_chunked = true;
   policy.max_transfer_codings = 1;
   martianlabs::doba::protocol::http::v11::connection limited;
   DOBA_EXPECT_EQUAL(transfer_encoding::interpret(parsed, limited, policy),
                     verdict::kReject);
   DOBA_EXPECT(limited.transfer_codings.empty());
+  DOBA_EXPECT(!limited.chunked);
 }
 
 // +===========================================================================+
@@ -166,6 +173,18 @@ DOBA_TEST("interpret checks the parsed coding count before appending") {
                       expected);
     DOBA_EXPECT_EQUAL(state.transfer_codings.size(), limit == 1 ? 0 : 2);
   }
+  policies policy;
+  policy.max_transfer_codings = 2;
+  connection already_over;
+  already_over.transfer_codings = {"gzip", "deflate", "compress"};
+  parsed_parameter_list next{{"chunked"}};
+  DOBA_EXPECT_EQUAL(transfer_encoding::interpret(next, already_over, policy),
+                    verdict::kReject);
+  DOBA_EXPECT_EQUAL(already_over.transfer_codings.size(), 3u);
+  DOBA_EXPECT_EQUAL(already_over.transfer_codings[0], "gzip");
+  DOBA_EXPECT_EQUAL(already_over.transfer_codings[1], "deflate");
+  DOBA_EXPECT_EQUAL(already_over.transfer_codings[2], "compress");
+  DOBA_EXPECT(!already_over.chunked);
 }
 
 // +===========================================================================+

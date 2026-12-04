@@ -136,6 +136,11 @@ bool rejected_endpoint(bool address, bool suffix) {
   policies.ip = "127.0.0.1";
   policies.port = std::to_string(port);
   auto& text = address ? policies.ip : policies.port;
+  {
+    tr::tcp<policy_engine, decltype(factory)> healthy(policies, factory);
+    healthy.start();
+    healthy.stop();
+  }
   text.push_back('\0');
   if (suffix) text += "ignored";
   tr::tcp<policy_engine, decltype(factory)> transport(policies, factory);
@@ -260,6 +265,7 @@ DOBA_TEST("TCP rejects malformed IPv4 addresses and decimal ports") {
     transport.stop();
     return false;
   };
+  DOBA_EXPECT(!rejects("127.0.0.1", std::to_string(port)));
   for (const std::string ip :
        {"", "localhost", "127.0.0", "256.0.0.1", "127.0.0.1 ", "::1"}) {
     DOBA_EXPECT(rejects(ip, std::to_string(port)));

@@ -18,13 +18,16 @@ and refuses to continue when a required group is missing.
 | Integration tests | Real HTTP/TCP traffic, policy limits and binary reply checks. |
 | Linux probes | Transport, processing turns and accept failures. |
 | Windows probes | IOCP completion, startup, timer/cancellation and Winsock failures. |
-| TLS builds | Core, sockets, configuration, processing and both example programs. |
-| Examples and driver | Built processing examples and the actual HttpArena driver. |
+| TLS builds | Core, sockets, configuration, middleware, processing and both example programs. |
+| Examples and driver | Built processing examples; a Linux-only full HttpArena job checks JSON, gzip and TLS. |
+| Resource probes | Isolated allocation, source-block and date-thread checks; common ownership and native signalers. |
 | Other checks | Package consumers, minimum CMake, fuzzing, mutations and source coverage. |
 
 Root jobs build the full suite, check the inventory, then run CTest. Examples
 are required when enabled; TLS groups are required when TLS is requested.
 Dedicated TLS jobs build and run their named targets separately.
+The full adapter job is also a release prerequisite. Package consumers compile
+public entry headers separately, with ten plain headers or fourteen with TLS.
 
 To check a local Release build without looking up a Git revision:
 

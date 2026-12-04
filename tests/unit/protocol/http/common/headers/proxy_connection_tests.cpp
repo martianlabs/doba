@@ -44,6 +44,7 @@ DOBA_TEST("check accepts valid values") {
       "Upgrade",
       "close, upgrade",
       ", close, , upgrade,",
+      "close, close, close",
   };
   for (const auto source : cases) {
     DOBA_EXPECT(x_proxy_connection::check(source));
@@ -68,6 +69,15 @@ DOBA_TEST("check rejects invalid values") {
   };
   for (const auto source : cases) {
     DOBA_EXPECT(!x_proxy_connection::check(source));
+    // Inside a list, a whitespace-only slot is an allowed empty element.
+    if (source == " ") continue;
+    for (const auto& list : {
+             std::string(source) + ", close, close",
+             "close, " + std::string(source) + ", close",
+             "close, close, " + std::string(source)}) {
+      martianlabs::doba::tests::unit::test_helper::set_context(list);
+      DOBA_EXPECT(!x_proxy_connection::check(list));
+    }
   }
 }
 

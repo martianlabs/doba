@@ -27,6 +27,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -270,4 +271,44 @@ DOBA_TEST("reader adopts and moves an open file with a shared read cursor") {
   DOBA_EXPECT(!failed.fetch(first));
   DOBA_EXPECT(failed.failed());
   DOBA_EXPECT(!failed.ok());
+}
+
+DOBA_TEST("only unowned borrowed readers can rebind their remaining view") {
+  const std::string first = "abcdef", second = "ABCDEF";
+  auto borrowed = reader::borrowed(std::as_bytes(std::span(first)));
+  std::byte byte{};
+  DOBA_EXPECT(borrowed.fetch(byte));
+  borrowed.rebind_borrowed(std::as_bytes(std::span(second)));
+  std::string output;
+  DOBA_EXPECT_EQUAL(borrowed.read_all(output), 5);
+  DOBA_EXPECT_EQUAL(output, "BCDEF");
+
+  auto owner = std::make_shared<const std::string>(first);
+  auto shared = reader::shared(owner, std::as_bytes(std::span(*owner)));
+  shared.rebind_borrowed(std::as_bytes(std::span(second)));
+  owner.reset();
+  output.clear();
+  DOBA_EXPECT_EQUAL(shared.read_all(output), 6);
+  DOBA_EXPECT_EQUAL(output, first);
+
+  byte_storage storage;
+  DOBA_EXPECT(storage.write(first.data(), first.size()));
+  storage.finish(first.size());
+  reader owned(std::move(storage));
+  owned.rebind_borrowed(std::as_bytes(std::span(second)));
+  output.clear();
+  DOBA_EXPECT_EQUAL(owned.read_all(output), 6);
+  DOBA_EXPECT_EQUAL(output, first);
+}
+
+DOBA_TEST("shared readers reject a missing owner") {
+  const std::string input = "borrowed";
+  bool rejected = false;
+  try {
+    auto invalid = reader::shared({}, std::as_bytes(std::span(input)));
+    (void)invalid;
+  } catch (const std::invalid_argument&) {
+    rejected = true;
+  }
+  DOBA_EXPECT(rejected);
 }

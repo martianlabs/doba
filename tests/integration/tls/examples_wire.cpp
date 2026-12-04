@@ -67,9 +67,7 @@ int main(int argc, char** argv) {
       }
       connection.reset();
       require(!child.poll(), "TLS example terminated before shutdown");
-      child.terminate();
-      child.wait(5s);
-      clean_diagnostics(child.errors());
+      child.stop(5s);
     }
     std::cout << "HTTPS and custom TLS executable examples: PASS\n";
   });

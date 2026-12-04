@@ -1,0 +1,26 @@
+<a id="if-match"></a>
+
+# if_match
+
+
+
+**Header:** [include/protocol/http/common/headers/if_match.h](../../../../../../../include/protocol/http/common/headers/if_match.h)
+
+Accepts exactly `*` or a comma-separated entity-tag list, including weak tags. Empty list elements are skipped and an empty value is accepted. This checks syntax only; it does not perform the strong comparison required by a resource precondition.
+
+<a id="api"></a>
+<a id="type-if-match"></a>
+
+## if_match
+
+Stateless checker in `martianlabs::doba::protocol::http::headers`.
+
+<a id="method-check"></a>
+
+## check
+
+```cpp
+static constexpr bool check(std::string_view sv);
+```
+
+Returns `true` when the supplied value passes the checks above, otherwise `false`. The checker borrows the text for the call and does not retain or modify it.

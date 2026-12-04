@@ -22,6 +22,8 @@
 // implied. See the License for the specific language governing
 // permissions and limitations under the License.
 
+#include <cstddef>
+#include <limits>
 #include <string>
 #include <string_view>
 
@@ -40,6 +42,7 @@ DOBA_TEST("check accepts valid values") {
       "bytes=0-499",    "bytes=500-999",  "bytes=9500-", "bytes=-500",
       "bytes=0-0,-1",   "bytes=0-0, 2-3", "bytes= 0-1",  "bytes=0-1,",
       "bytes=0-1,,2-3", "items=1-2",      "example=abc",
+      "bytes=0-1,2-3,-4",
   };
   for (const auto source : cases) {
     DOBA_EXPECT(range::check(source));
@@ -103,6 +106,16 @@ DOBA_TEST("check accepts unit and list alternatives") {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
     DOBA_EXPECT(range::check(source));
   }
+  const std::string maximum =
+      std::to_string(std::numeric_limits<std::size_t>::max());
+  for (const auto& number : {maximum, maximum + "0", std::string(4096, '9')}) {
+    for (const auto& value : {"bytes=" + number + "-" + number,
+                             "bytes=" + number + "-", "bytes=-" + number}) {
+      martianlabs::doba::tests::unit::test_helper::set_context(value);
+      DOBA_EXPECT(range::check(value));
+      DOBA_EXPECT(!range::check(value + "x"));
+    }
+  }
 }
 
 // +===========================================================================+
@@ -116,5 +129,14 @@ DOBA_TEST("check rejects unit and list alternatives") {
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
     DOBA_EXPECT(!range::check(source));
+  }
+  for (const auto invalid : {"-", "+1-2", "0-+2", "0-1x", "0 - 1", "word"}) {
+    for (const auto& value : {
+             "bytes=" + std::string(invalid) + ",0-1,2-3",
+             "bytes=0-1," + std::string(invalid) + ",2-3",
+             "bytes=0-1,2-3," + std::string(invalid)}) {
+      martianlabs::doba::tests::unit::test_helper::set_context(value);
+      DOBA_EXPECT(!range::check(value));
+    }
   }
 }

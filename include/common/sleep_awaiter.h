@@ -49,14 +49,14 @@ struct sleep_awaiter {
   // | [>] await_suspend                                            ( public ) |
   // +-------------------------------------------------------------------------+
   template <typename Pty>
-  void await_suspend(std::coroutine_handle<Pty> handle) const {
+  void await_suspend(std::coroutine_handle<Pty> handle) const noexcept {
     const auto scheduler = handle.promise().scheduler;
     using clock = std::chrono::steady_clock;
     const auto now = clock::now();
     const auto due = now > clock::time_point::max() - duration
                          ? clock::time_point::max()
                          : now + duration;
-    scheduler.schedule(scheduler.owner, due);
+    scheduler.suspend(scheduler.owner, handle, due, true);
   }
   // +=========================================================================+
   // | [>] await_resume                                             ( public ) |

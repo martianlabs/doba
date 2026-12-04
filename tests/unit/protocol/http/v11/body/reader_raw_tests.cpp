@@ -25,6 +25,7 @@
 #include <array>
 #include <cstddef>
 #include <span>
+#include <string>
 #include <string_view>
 
 #include "body_bytes.h"
@@ -50,6 +51,9 @@ DOBA_TEST("zero length completes without reading source") {
   DOBA_EXPECT(state.complete);
   DOBA_EXPECT(!state.has_error);
   DOBA_EXPECT(!source.eof());
+  std::string remaining;
+  DOBA_EXPECT_EQUAL(source.read_all(remaining), 4);
+  DOBA_EXPECT_EQUAL(remaining, "next");
 }
 
 // +===========================================================================+
@@ -68,6 +72,7 @@ DOBA_TEST("reads exactly content length for every output size") {
       auto state =
           value.read(source, std::span<std::byte>(output.data(), size));
       DOBA_EXPECT(!state.has_error);
+      DOBA_EXPECT(state.produced <= size);
       decoded.append(reinterpret_cast<const char*>(output.data()),
                      state.produced);
       complete = state.complete;
@@ -115,6 +120,7 @@ DOBA_TEST("truncated source reports and latches raw incomplete") {
   DOBA_EXPECT(state.has_error);
   DOBA_EXPECT_EQUAL(state.error, reader_error::raw_incomplete);
   DOBA_EXPECT_EQUAL(state.produced, 0);
+  DOBA_EXPECT(!value.take_view(bytes("abc"), 3));
 }
 
 // +===========================================================================+
@@ -130,7 +136,10 @@ DOBA_TEST("partial reads preserve output guards and completion") {
   DOBA_EXPECT(!state.complete);
   DOBA_EXPECT(!state.has_error);
   DOBA_EXPECT_EQUAL(output[0], std::byte{0x5a});
+  DOBA_EXPECT_EQUAL(output[1], std::byte{'a'});
+  DOBA_EXPECT_EQUAL(output[2], std::byte{'b'});
   DOBA_EXPECT_EQUAL(output[3], std::byte{0x5a});
+  DOBA_EXPECT_EQUAL(output[4], std::byte{0x5a});
   state = value.read(source, std::span(output).subspan(1, 2));
   DOBA_EXPECT_EQUAL(state.produced, 1);
   DOBA_EXPECT(state.complete);
@@ -142,4 +151,29 @@ DOBA_TEST("partial reads preserve output guards and completion") {
   std::byte next{};
   DOBA_EXPECT(source.fetch(next));
   DOBA_EXPECT_EQUAL(next, std::byte{'N'});
+}
+
+DOBA_TEST("borrowed raw views respect availability limits and partial progress") {
+  constexpr std::string_view input = "payloadNEXT";
+  reader_raw value(7);
+  DOBA_EXPECT(!value.take_view(bytes(input), 6));
+  DOBA_EXPECT(!value.take_view(bytes(input.substr(0, 6)), 7));
+  reader source = reader::borrowed(bytes(input));
+  std::array<std::byte, 2> output{};
+  const auto first = value.read(source, output);
+  DOBA_EXPECT(!first.has_error);
+  DOBA_EXPECT_EQUAL(first.produced, 2);
+  DOBA_EXPECT(!first.complete);
+  DOBA_EXPECT(!value.take_view(bytes(input), 4));
+  const auto view = value.take_view(bytes(input), 5);
+  DOBA_EXPECT(view.has_value());
+  DOBA_EXPECT_EQUAL(view->data(), bytes(input).data() + 2);
+  DOBA_EXPECT_EQUAL(view->size(), 5);
+  DOBA_EXPECT_EQUAL(
+      std::string_view(reinterpret_cast<const char*>(view->data()), view->size()),
+      "yload");
+  const auto complete = value.read(source, output);
+  DOBA_EXPECT(!complete.has_error);
+  DOBA_EXPECT(complete.complete);
+  DOBA_EXPECT_EQUAL(complete.produced, 0);
 }

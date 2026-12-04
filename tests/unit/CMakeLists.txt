@@ -34,6 +34,23 @@ add_test(
   NAME doba_unit_tests
   COMMAND doba_unit_tests
 )
+set(middleware_diagnostics
+  "unused"
+  "A synchronous middleware chain cannot wrap an asynchronous handler"
+  "Synchronous global middleware cannot wrap an asynchronous route"
+  "Asynchronous middleware must return task"
+  "Synchronous middleware must return void"
+  "Middleware must take its continuation by value")
+foreach(case RANGE 0 5)
+  list(GET middleware_diagnostics ${case} diagnostic)
+  add_test(NAME doba_middleware_compile_${case}
+    COMMAND "${CMAKE_COMMAND}"
+      "-DCOMPILER=${CMAKE_CXX_COMPILER}" "-DMSVC_COMPILER=${MSVC}"
+      "-DSOURCE_ROOT=${CMAKE_SOURCE_DIR}" "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+      "-DCASE=${case}" "-DEXPECTED=${diagnostic}"
+      -P "${CMAKE_CURRENT_LIST_DIR}/protocol/http/common/middleware_compile.cmake")
+  set_tests_properties(doba_middleware_compile_${case} PROPERTIES TIMEOUT 60)
+endforeach()
 add_test(
   NAME doba_engine_concurrency_tests
   COMMAND doba_unit_tests
@@ -95,6 +112,15 @@ add_test(NAME doba_security_model_tests COMMAND doba_security_model_tests)
 set_tests_properties(doba_security_model_tests PROPERTIES TIMEOUT 60)
 
 if(WIN32)
+  add_executable(doba_signaler_contract_tests
+    "${CMAKE_CURRENT_LIST_DIR}/helpers/test_helper.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/common/signaler_windows_probe.cpp")
+  target_include_directories(doba_signaler_contract_tests PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/helpers")
+  target_link_libraries(doba_signaler_contract_tests PRIVATE doba_headers)
+  add_test(NAME doba_signaler_contract_tests COMMAND doba_signaler_contract_tests)
+  set_tests_properties(doba_signaler_contract_tests PROPERTIES TIMEOUT 10)
+
   # Keep replaced native APIs in a separate executable.
   set(qualification "${CMAKE_CURRENT_LIST_DIR}/../qualification")
   add_executable(doba_network_fault_tests

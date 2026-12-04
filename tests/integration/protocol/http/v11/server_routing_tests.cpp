@@ -157,6 +157,7 @@ DOBA_TEST("HTTP/1.1 routes typed parameter boundaries without partial parses") {
       {"/boolean/yes", "HTTP/1.1 404 Not Found", ""},
   };
   for (const auto& test : cases) {
+    const auto before = calls.load();
     martianlabs::doba::tests::integration::test_helper::set_context(test.path);
     DOBA_EXPECT(client.connect(port));
     DOBA_EXPECT(client.send_all("GET " + std::string(test.path) +
@@ -167,6 +168,7 @@ DOBA_TEST("HTTP/1.1 routes typed parameter boundaries without partial parses") {
       DOBA_EXPECT_EQUAL(result->status, test.status);
       DOBA_EXPECT_EQUAL(result->body, test.body);
     }
+    DOBA_EXPECT_EQUAL(calls.load() - before, test.status == "HTTP/1.1 200 OK" ? 1u : 0u);
     client.close();
   }
   DOBA_EXPECT_EQUAL(calls.load(), 5);
@@ -225,12 +227,22 @@ DOBA_TEST("HTTP/1.1 reports allowed methods across all matching route kinds") {
       [](const request&, response& res) { text_response(res, "delete"); });
   http_server.start();
   DOBA_EXPECT(client.connect(port));
-  DOBA_EXPECT(client.send_all("PUT /assets/42 HTTP/1.1\r\nHost: a\r\n\r\n"));
-  const auto result = receive_http_response(client);
-  DOBA_EXPECT(result.has_value());
-  if (result.has_value()) {
-    DOBA_EXPECT_EQUAL(result->status, "HTTP/1.1 405 Method Not Allowed");
-    DOBA_EXPECT_EQUAL(result->header("Allow").value(), "POST, DELETE");
+
+  struct fixture { std::string_view path, status, allow; };
+  const fixture cases[] = {
+      {"/assets/42", "HTTP/1.1 405 Method Not Allowed", "POST, DELETE"},
+      {"/assets/logo", "HTTP/1.1 405 Method Not Allowed", "GET, DELETE"},
+      {"/assets/other", "HTTP/1.1 405 Method Not Allowed", "DELETE"},
+      {"/assets", "HTTP/1.1 404 Not Found", ""}};
+  for (const auto& test : cases) {
+    DOBA_EXPECT(client.send_all("PUT " + std::string(test.path) +
+                               " HTTP/1.1\r\nHost: a\r\n\r\n"));
+    const auto result = receive_http_response(client);
+    DOBA_EXPECT(result.has_value());
+    DOBA_EXPECT_EQUAL(result->status, test.status);
+    const auto allow = result->header("Allow");
+    DOBA_EXPECT_EQUAL(allow.has_value(), !test.allow.empty());
+    if (allow) DOBA_EXPECT_EQUAL(*allow, test.allow);
   }
   http_server.stop();
 }
@@ -261,18 +273,29 @@ DOBA_TEST(
   DOBA_EXPECT(client.send_all("GET /first HTTP/1.1\r\nHost: a\r\n\r\n"));
   const auto first = receive_http_response(client);
   DOBA_EXPECT(first.has_value());
-  if (first.has_value()) DOBA_EXPECT_EQUAL(first->body, "first");
+  DOBA_EXPECT_EQUAL(first->status, "HTTP/1.1 200 OK");
+  DOBA_EXPECT_EQUAL(first->body, "first");
+  DOBA_EXPECT(client.send_all("GET /late HTTP/1.1\r\nHost: a\r\n\r\n"));
+  const auto absent = receive_http_response(client);
+  DOBA_EXPECT(absent.has_value());
+  DOBA_EXPECT_EQUAL(absent->status, "HTTP/1.1 404 Not Found");
   client.close();
   http_server.stop();
   http_server.add_route("GET", "/late", [](const request&, response& res) {
-    text_response(res, "late");
+    text_response(res, "late after stop");
   });
   http_server.start();
   DOBA_EXPECT(client.connect(port));
   DOBA_EXPECT(client.send_all("GET /late HTTP/1.1\r\nHost: a\r\n\r\n"));
   const auto late = receive_http_response(client);
   DOBA_EXPECT(late.has_value());
-  if (late.has_value()) DOBA_EXPECT_EQUAL(late->body, "late");
+  DOBA_EXPECT_EQUAL(late->status, "HTTP/1.1 200 OK");
+  DOBA_EXPECT_EQUAL(late->body, "late after stop");
+  DOBA_EXPECT(client.send_all("GET /first HTTP/1.1\r\nHost: a\r\n\r\n"));
+  const auto preserved = receive_http_response(client);
+  DOBA_EXPECT(preserved.has_value());
+  DOBA_EXPECT_EQUAL(preserved->status, "HTTP/1.1 200 OK");
+  DOBA_EXPECT_EQUAL(preserved->body, "first");
   http_server.stop();
 }
 
@@ -283,18 +306,20 @@ DOBA_TEST("HTTP/1.1 authenticates Basic and Bearer over persistent TCP") {
   tcpip_client client;
   const uint16_t port = client.find_available_port();
   DOBA_EXPECT(port != 0);
-  std::atomic<int> calls{0};
+  std::atomic<int> calls{0}, basic_checks{0}, bearer_checks{0};
   doba::http_server<request, response,
                     doba::protocol::http::router<request, response>,
                     doba::protocol::http::v11::engine<request, response>,
                     doba::transport::tcp, auth::basic, auth::bearer>
       server({.ip = "127.0.0.1", .port = std::to_string(port)}, {},
              std::tuple{auth::basic{"demo",
-                                    [](auto user, auto password) {
+                                    [&](auto user, auto password) {
+                                      ++basic_checks;
                                       return user == "alice" &&
                                              password == "secret";
                                     }},
-                        auth::bearer{"demo", [](auto token) {
+                        auth::bearer{"demo", [&](auto token) {
+                                       ++bearer_checks;
                                        return token == "demo-token";
                                      }}});
   server.add_route<auth::basic>("POST", "/basic",
@@ -325,7 +350,11 @@ DOBA_TEST("HTTP/1.1 authenticates Basic and Bearer over persistent TCP") {
     DOBA_EXPECT_EQUAL(rejected->status, "HTTP/1.1 401 Unauthorized");
     DOBA_EXPECT(rejected->header("WWW-Authenticate") == "Basic realm=\"demo\"");
   }
-  if (public_response) DOBA_EXPECT_EQUAL(public_response->body, "public");
+  DOBA_EXPECT_EQUAL(public_response->status, "HTTP/1.1 200 OK");
+  DOBA_EXPECT_EQUAL(public_response->body, "public");
+  DOBA_EXPECT(!public_response->header("WWW-Authenticate").has_value());
+  DOBA_EXPECT_EQUAL(basic_checks.load(), 0);
+  DOBA_EXPECT_EQUAL(bearer_checks.load(), 0);
   DOBA_EXPECT_EQUAL(calls.load(), 0);
   DOBA_EXPECT(
       client.send_all("POST /basic HTTP/1.1\r\nHost: localhost\r\n"
@@ -341,14 +370,29 @@ DOBA_TEST("HTTP/1.1 authenticates Basic and Bearer over persistent TCP") {
   DOBA_EXPECT(basic.has_value());
   DOBA_EXPECT(bearer.has_value());
   DOBA_EXPECT(invalid.has_value());
-  if (basic) DOBA_EXPECT_EQUAL(basic->body, "basic");
-  if (bearer) DOBA_EXPECT_EQUAL(bearer->body, "bearer");
+  DOBA_EXPECT_EQUAL(basic->status, "HTTP/1.1 200 OK");
+  DOBA_EXPECT_EQUAL(basic->body, "basic");
+  DOBA_EXPECT(!basic->header("WWW-Authenticate").has_value());
+  DOBA_EXPECT_EQUAL(bearer->status, "HTTP/1.1 200 OK");
+  DOBA_EXPECT_EQUAL(bearer->body, "bearer");
+  DOBA_EXPECT(!bearer->header("WWW-Authenticate").has_value());
   if (invalid) {
     DOBA_EXPECT_EQUAL(invalid->status, "HTTP/1.1 401 Unauthorized");
     DOBA_EXPECT(invalid->header("WWW-Authenticate") ==
                 "Bearer realm=\"demo\", error=\"invalid_token\"");
   }
   DOBA_EXPECT_EQUAL(calls.load(), 2);
+
+  DOBA_EXPECT_EQUAL(basic_checks.load(), 1);
+  DOBA_EXPECT_EQUAL(bearer_checks.load(), 2);
+  DOBA_EXPECT(client.send_all("GET /public HTTP/1.1\r\nHost: localhost\r\n\r\n"));
+  const auto continued = receive_http_response(client);
+  DOBA_EXPECT(continued.has_value());
+  DOBA_EXPECT_EQUAL(continued->status, "HTTP/1.1 200 OK");
+  DOBA_EXPECT_EQUAL(continued->body, "public");
+  DOBA_EXPECT_EQUAL(calls.load(), 2);
+  DOBA_EXPECT_EQUAL(basic_checks.load(), 1);
+  DOBA_EXPECT_EQUAL(bearer_checks.load(), 2);
   server.stop();
 }
 
@@ -359,37 +403,64 @@ DOBA_TEST("HTTP/1.1 shares a Bearer provider across concurrent connections") {
   namespace auth = doba::protocol::http::auth;
   tcpip_client probe;
   const uint16_t port = probe.find_available_port();
-  std::atomic<int> checks{0};
-  std::atomic<int> received{0};
+  DOBA_EXPECT(port != 0);
+  std::atomic<int> checks{0}, copies{0}, handled{0}, received{0};
+  struct validator {
+    std::atomic<int>& checks;
+    std::atomic<int>& copies;
+    validator(std::atomic<int>& checked, std::atomic<int>& copied)
+        : checks(checked), copies(copied) {}
+    validator(const validator& other) : checks(other.checks), copies(other.copies) {
+      ++copies;
+    }
+    bool operator()(std::string_view token) const {
+      ++checks;
+      return token == "demo-token";
+    }
+  };
   doba::http_server<request, response,
                     doba::protocol::http::router<request, response>,
                     doba::protocol::http::v11::engine<request, response>,
                     doba::transport::tcp, auth::bearer>
       server({.worker_count = kSocketWorkers,
-              .ip = "127.0.0.1",
-              .port = std::to_string(port)},
-             {}, std::tuple{auth::bearer{"demo", [&](auto token) {
-                                           checks++;
-                                           return token == "demo-token";
-                                         }}});
-  server.add_route<auth::bearer>("GET", "/", [](const request&, response& res) {
+              .ip = "127.0.0.1", .port = std::to_string(port)},
+             {}, std::tuple{auth::bearer{"demo", validator{checks, copies}}});
+  server.add_route<auth::bearer>("GET", "/", [&](const request&, response& res) {
+    ++handled;
     text_response(res, "accepted");
   });
   server.start();
+  copies = 0;  // Setup may copy; dispatch must use the registered provider.
   std::vector<std::jthread> clients;
   for (int i = 0; i < 16; i++) {
-    clients.emplace_back([&]() {
+    clients.emplace_back([&, i]() {
       tcpip_client client;
       if (!client.connect(port)) return;
-      if (!client.send_all("GET / HTTP/1.1\r\nHost: localhost\r\n"
-                           "Authorization: Bearer demo-token\r\n\r\n"))
-        return;
+      const bool valid = i % 2 == 0;
+      const bool missing = i % 4 == 3;
+      std::string wire = "GET / HTTP/1.1\r\nHost: localhost\r\n";
+      if (!missing)
+        wire += valid ? "Authorization: Bearer demo-token\r\n"
+                      : "Authorization: Bearer wrong\r\n";
+      wire += "\r\n";
+      if (!client.send_all(wire)) return;
       const auto result = receive_http_response(client);
-      if (result && result->body == "accepted") received++;
+      if (!result) return;
+      if (valid) {
+        if (result->status == "HTTP/1.1 200 OK" && result->body == "accepted" &&
+            !result->header("WWW-Authenticate")) ++received;
+      } else {
+        const auto expected = missing ? "Bearer realm=\"demo\""
+            : "Bearer realm=\"demo\", error=\"invalid_token\"";
+        if (result->status == "HTTP/1.1 401 Unauthorized" &&
+            result->header("WWW-Authenticate") == expected) ++received;
+      }
     });
   }
   clients.clear();
   server.stop();
-  DOBA_EXPECT_EQUAL(checks.load(), 16);
+  DOBA_EXPECT_EQUAL(checks.load(), 12);
+  DOBA_EXPECT_EQUAL(handled.load(), 8);
   DOBA_EXPECT_EQUAL(received.load(), 16);
+  DOBA_EXPECT_EQUAL(copies.load(), 0);
 }

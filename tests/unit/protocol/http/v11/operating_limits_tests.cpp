@@ -26,6 +26,7 @@
 #include <chrono>
 #include <memory>
 #include <stdexcept>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
@@ -59,23 +60,43 @@ DOBA_TEST(
   policies p;
   p.max_request_head_size = 64;
   for (std::size_t size : {63u, 64u, 65u, 1024u * 1024u}) {
-    decoder<request, response> value(p);
-    std::string prefix = "GET / HTTP/1.1\r\nHost: a\r\nX: ";
-    std::string wire =
-        prefix + std::string(size - prefix.size() - 4, 'x') + "\r\n\r\n";
-    std::string_view input(wire);
-    auto result = value.deserialize(input);
-    DOBA_EXPECT_EQUAL(result.code,
-                      size <= 64 ? deserialization_status::kSucceeded
-                                 : deserialization_status::kInvalidSource);
-    if (size > 64) {
-      DOBA_EXPECT(result.response.has_value());
-      auto output = result.response->serialize();
-      DOBA_EXPECT(output.head.starts_with("HTTP/1.1 431"));
+    const std::string prefix = "GET / HTTP/1.1\r\nHost: a\r\nX: ";
+    const std::string content(size - prefix.size() - 4, 'x');
+    const std::string wire = prefix + content + "\r\n\r\n";
+    for (const std::size_t cut : {std::size_t{0}, std::size_t{1}, size - 1}) {
+      decoder<request, response> value(p);
+      if (cut) {
+        std::string_view first(wire.data(), cut);
+        auto initial = value.deserialize(first);
+        if (cut >= 64) {
+          DOBA_EXPECT_EQUAL(initial.code, deserialization_status::kInvalidSource);
+          DOBA_EXPECT(initial.response.has_value());
+          DOBA_EXPECT(initial.response->serialize().head.starts_with(
+              "HTTP/1.1 431 Request Header Fields Too Large\r\n"));
+          continue;
+        }
+        DOBA_EXPECT_EQUAL(initial.code, deserialization_status::kMoreBytesNeeded);
+        DOBA_EXPECT(!initial.request.has_value());
+      }
+      std::string_view input = std::string_view(wire).substr(cut);
+      auto result = value.deserialize(input);
+      DOBA_EXPECT_EQUAL(result.code,
+                        size <= 64 ? deserialization_status::kSucceeded
+                                   : deserialization_status::kInvalidSource);
+      if (size <= 64) {
+        DOBA_EXPECT(result.request.has_value());
+        DOBA_EXPECT_EQUAL(result.request->get_absolute_path(), "/");
+        DOBA_EXPECT_EQUAL(result.request->get_header("X").second, content);
+        DOBA_EXPECT(input.empty());
+      } else {
+        DOBA_EXPECT(result.response.has_value());
+        DOBA_EXPECT(result.response->serialize().head.starts_with(
+            "HTTP/1.1 431 Request Header Fields Too Large\r\n"));
+      }
     }
   }
   decoder<request, response> incomplete(p);
-  std::string wire =
+  const std::string wire =
       "GET / HTTP/1.1\r\nHost: a\r\nX: " + std::string(1000000, 'x');
   std::string_view input(wire.data(), 20);
   DOBA_EXPECT_EQUAL(incomplete.deserialize(input).code,
@@ -83,31 +104,61 @@ DOBA_TEST(
   input = std::string_view(wire).substr(20);
   auto result = incomplete.deserialize(input);
   DOBA_EXPECT_EQUAL(result.code, deserialization_status::kInvalidSource);
-  DOBA_EXPECT(result.response->serialize().head.starts_with("HTTP/1.1 431"));
+  DOBA_EXPECT(result.response.has_value());
+  DOBA_EXPECT(result.response->serialize().head.starts_with(
+      "HTTP/1.1 431 Request Header Fields Too Large\r\n"));
 }
 
 DOBA_TEST("pending HTTP bytes enforce exact boundaries before copying") {
-  // Measure the reply size with fixed headers first.
-  router routes;
-  routes.add("GET", "/wait", [](const request&, response&) -> task<> {
-    co_await sleep_for(1h);
-  });
-  routes.add("GET", "/next", [](const request&, response& res) {
-    res.ok_200().set_header("Date", "fixed").set_body("payload");
-  });
-  probe measured(routes);
-  measured.receive(probe::get("/next"));
-  DOBA_EXPECT_EQUAL(measured.outputs.size(), 1U);
-  const auto size = measured.outputs[0].size();
-  for (auto limit : {size - 1, size, size + 1}) {
+  const std::string next_reply =
+      "HTTP/1.1 200 OK\r\nDate: fixed\r\nContent-Length: 7\r\n\r\npayload";
+  const std::string held_reply =
+      "HTTP/1.1 200 OK\r\nDate: fixed\r\nContent-Length: 4\r\n\r\nwait";
+  for (const auto limit : {next_reply.size() - 1, next_reply.size(),
+                            next_reply.size() + 1}) {
+    router routes;
+    auto owner = std::make_shared<const std::string>("wait");
+    unsigned held_calls = 0, queued_calls = 0;
+    routes.add("GET", "/wait", [&](const request&, response& res) {
+      ++held_calls;
+      res.ok_200().set_header("Date", "fixed").set_body(
+          common::reader::shared(owner, std::as_bytes(std::span(*owner))),
+          owner->size());
+    });
+    routes.add("GET", "/next", [&](const request&, response& res) {
+      ++queued_calls;
+      res.ok_200().set_header("Date", "fixed").set_body("payload");
+    });
     policies limits;
     limits.max_pending_response_bytes = limit;
     probe current(routes, limits);
+    current.hold_source = true;
     current.receive(probe::get("/wait") + probe::get("/next"));
-    DOBA_EXPECT_EQUAL(current.closes, limit < size ? 1 : 0);
-    DOBA_EXPECT(current.outputs.empty());
-    current.receive(probe::get("/next"));
-    if (limit < size) DOBA_EXPECT_EQUAL(current.closes, 1);
+    const bool rejected = limit < next_reply.size();
+    DOBA_EXPECT_EQUAL(held_calls, 1u);
+    DOBA_EXPECT_EQUAL(queued_calls, 1u);
+    DOBA_EXPECT(current.held != nullptr);
+    DOBA_EXPECT_EQUAL(current.outputs.size(), 1u);
+    DOBA_EXPECT_EQUAL(current.closes, rejected ? 1 : 0);
+    current.drain();
+    DOBA_EXPECT(!current.held);
+    DOBA_EXPECT_EQUAL(owner.use_count(), 1);
+    DOBA_EXPECT_EQUAL(current.closes, rejected ? 1 : 0);
+    DOBA_EXPECT_EQUAL(current.outputs.size(), rejected ? 1u : 2u);
+    DOBA_EXPECT_EQUAL(current.wire,
+                      rejected ? held_reply : held_reply + next_reply);
+    if (rejected) {
+      const auto bytes = current.wire;
+      current.turn();
+      current.receive(probe::get("/next"));
+      DOBA_EXPECT_EQUAL(current.closes, 1);
+      DOBA_EXPECT_EQUAL(queued_calls, 1u);
+      DOBA_EXPECT_EQUAL(current.wire, bytes);
+    } else {
+      DOBA_EXPECT(!current.needs.turn_requested);
+      DOBA_EXPECT(!current.needs.turn_at);
+      DOBA_EXPECT(!current.needs.turn_after_output_drained);
+    }
   }
 }
 
@@ -126,12 +177,30 @@ DOBA_TEST(
     probe current(routes, limits);
     current.receive(probe::get("/"));
     const auto due = current.needs.turn_at;
+    DOBA_EXPECT(due.has_value());
+    DOBA_EXPECT(!current.needs.turn_requested);
+    DOBA_EXPECT(!current.needs.turn_after_output_drained);
     current.receive(std::string(bytes, 'x'));
     DOBA_EXPECT_EQUAL(calls, 1);
     DOBA_EXPECT_EQUAL(current.closes, bytes > 8 ? 1 : 0);
+    DOBA_EXPECT(current.outputs.empty());
     if (bytes <= 8) {
       DOBA_EXPECT_EQUAL(current.needs.turn_at, due);
       DOBA_EXPECT(!current.needs.turn_requested);
+      current.turn(false);
+      DOBA_EXPECT_EQUAL(current.needs.turn_at, due);
+      DOBA_EXPECT_EQUAL(calls, 1);
+      DOBA_EXPECT_EQUAL(current.closes, 0);
+      DOBA_EXPECT(current.outputs.empty());
+    } else {
+      DOBA_EXPECT(!current.needs.turn_at);
+      DOBA_EXPECT(!current.needs.turn_requested);
+      DOBA_EXPECT(!current.needs.turn_after_output_drained);
+      current.turn();
+      current.receive(probe::get("/"));
+      DOBA_EXPECT_EQUAL(calls, 1);
+      DOBA_EXPECT_EQUAL(current.closes, 1);
+      DOBA_EXPECT(current.outputs.empty());
     }
   }
 }
@@ -139,18 +208,32 @@ DOBA_TEST(
 DOBA_TEST(
     "HTTP processing limits reject zero instead of enabling unlimited work") {
   router routes;
+  unsigned calls = 0;
+  routes.add("GET", "/", [&](const request&, response& res) {
+    ++calls;
+    res.ok_200().set_header("Date", "fixed").set_body("ok");
+  });
   for (int field = 0; field < 4; ++field) {
-    policies limits;
-    if (field == 0) limits.max_pending_requests = 0;
-    if (field == 1) limits.max_pending_response_bytes = 0;
-    if (field == 2) limits.max_deferred_input_size = 0;
-    if (field == 3) limits.max_task_steps_per_turn = 0;
-    bool rejected = false;
-    try {
-      probe current(routes, limits);
-    } catch (const std::invalid_argument&) {
-      rejected = true;
+    for (const std::size_t configured : {0u, 1u}) {
+      policies limits;
+      if (field == 0) limits.max_pending_requests = configured;
+      if (field == 1) limits.max_pending_response_bytes = configured;
+      if (field == 2) limits.max_deferred_input_size = configured;
+      if (field == 3) limits.max_task_steps_per_turn = configured;
+      const auto before = calls;
+      bool rejected = false;
+      try {
+        probe current(routes, limits);
+        current.receive(probe::get("/"));
+        DOBA_EXPECT_EQUAL(current.closes, 0);
+        DOBA_EXPECT_EQUAL(current.outputs.size(), 1u);
+        DOBA_EXPECT_EQUAL(current.wire,
+            "HTTP/1.1 200 OK\r\nDate: fixed\r\nContent-Length: 2\r\n\r\nok");
+      } catch (const std::invalid_argument&) {
+        rejected = true;
+      }
+      DOBA_EXPECT_EQUAL(rejected, configured == 0);
+      DOBA_EXPECT_EQUAL(calls - before, configured == 0 ? 0u : 1u);
     }
-    DOBA_EXPECT(rejected);
   }
 }

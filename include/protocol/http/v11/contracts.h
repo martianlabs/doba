@@ -143,7 +143,7 @@ concept request =
       {
         value.get_cookies()
       } -> std::same_as<
-          std::vector<std::pair<std::string_view, std::string_view>>>;
+            std::vector<std::pair<std::string_view, std::string_view>>>;
     };
 
 // /////////////////////////////////////////////////////////////////////////////
@@ -245,7 +245,7 @@ concept response =
 // /////////////////////////////////////////////////////////////////////////////
 template <typename ROty, typename RQty, typename RSty>
 concept router =
-    std::default_initializable<ROty> &&
+    std::destructible<ROty> &&
     requires(ROty& routes, const ROty& constant, std::string_view text) {
       {
         routes.add(text, text, [](const RQty&, RSty&) {})

@@ -55,6 +55,7 @@ DOBA_TEST("tcp transport rejects invalid buffer policies") {
     return false;
   };
   tr::tcp_policies configuration;
+  DOBA_EXPECT(!rejects(configuration));
   configuration.receive_buffer_capacity = 0;
   DOBA_EXPECT(rejects(configuration));
   configuration.receive_buffer_capacity =

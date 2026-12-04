@@ -126,17 +126,18 @@ DOBA_TEST(
 }
 
 DOBA_TEST("Windows preserves a future deadline while an immediate turn runs") {
-  std::atomic<bool> early{false};
+  std::atomic<bool> early{false}, first_before_deadline{false};
   std::atomic<std::size_t> calls{0};
   auto factory = [&] {
     turn_engine engine;
     engine.input = [](auto& current, auto) {
-      current.due = clock_type::now() + 5ms;
+      current.due = clock_type::now() + 50ms;
       return processing_result{true, current.due, false};
     };
     engine.turn = [&](auto& current, bool) {
       ++calls;
       if (current.step++ == 0) {
+        first_before_deadline = clock_type::now() < current.due;
         current.send("A", {}, nullptr);
         return processing_result{false, current.due, false};
       }
@@ -160,6 +161,7 @@ DOBA_TEST("Windows preserves a future deadline while an immediate turn runs") {
   DOBA_EXPECT_EQUAL(*bytes, "AB");
   server.stop();
   DOBA_EXPECT_EQUAL(calls.load(), 2U);
+  DOBA_EXPECT(first_before_deadline.load());
   DOBA_EXPECT(!early.load());
 }
 
@@ -174,6 +176,7 @@ DOBA_TEST(
       "GET", "/wait/:id",
       [&](const request&, response& res, int id) -> common::task<> {
         ++started;
+        while (started.load() < 3) co_await common::yield();
         co_await common::sleep_for(id == 1 ? 5ms : 1ms);
         ++completed;
         res.ok_200().set_body(std::to_string(id));
@@ -193,6 +196,7 @@ DOBA_TEST(
   for (const auto expected : {"1", "2", "3", "sync"}) {
     const auto result = receive_http_response(peer);
     DOBA_EXPECT(result.has_value());
+    DOBA_EXPECT_EQUAL(result->status, "HTTP/1.1 200 OK");
     DOBA_EXPECT_EQUAL(result->body, expected);
   }
   server.stop();
@@ -227,6 +231,7 @@ DOBA_TEST("Windows sleeping HTTP connection leaves the same worker available") {
   DOBA_EXPECT(fast.send_all("GET /fast HTTP/1.1\r\nHost: local\r\n\r\n"));
   const auto result = receive_http_response(fast);
   DOBA_EXPECT(result.has_value());
+  DOBA_EXPECT_EQUAL(result->status, "HTTP/1.1 200 OK");
   DOBA_EXPECT_EQUAL(result->body, "fast");
   DOBA_EXPECT_EQUAL(live.load(), 1U);
   server.stop();
@@ -283,6 +288,7 @@ DOBA_TEST(
 DOBA_TEST("Windows deadlines progress while a source keeps output busy") {
   const std::string body(16 * 1024 * 1024, 's');
   std::promise<bool> timer_fired;
+  std::atomic<bool> early{false};
   auto fired = timer_fired.get_future();
   auto factory = [&] {
     turn_engine engine;
@@ -293,7 +299,8 @@ DOBA_TEST("Windows deadlines progress while a source keeps output busy") {
       current.due = clock_type::now() + 5ms;
       return processing_result{false, current.due, true};
     };
-    engine.turn = [&](auto&, bool idle) {
+    engine.turn = [&](auto& current, bool idle) {
+      early = clock_type::now() < current.due;
       timer_fired.set_value(idle);
       return processing_result{};
     };
@@ -311,6 +318,7 @@ DOBA_TEST("Windows deadlines progress while a source keeps output busy") {
   DOBA_EXPECT(peer.send_all("x"));
   DOBA_EXPECT(fired.wait_for(3s) == std::future_status::ready);
   DOBA_EXPECT(!fired.get());
+  DOBA_EXPECT(!early.load());
   // Disconnect the slow peer so stop() can finish draining output.
   peer.close();
   server.stop();

@@ -22,6 +22,7 @@
 // implied. See the License for the specific language governing
 // permissions and limitations under the License.
 
+#include <cstddef>
 #include <string_view>
 
 #include "protocol/http/v11/headers/rules/directives.h"
@@ -69,9 +70,17 @@ DOBA_TEST("rejects nominated control fields case insensitively") {
       "connection", "HOST", "Content-Length", "transfer-encoding", "TRAILER",
   };
   for (const auto field : fields) {
-    context ctx;
-    ctx.connection.options = {field};
-    DOBA_EXPECT_EQUAL(directives::apply(ctx), verdict::kReject);
+    for (std::size_t position = 0; position < 3; ++position) {
+      context ctx;
+      ctx.connection.options = {"close", "X-Extension"};
+      ctx.connection.options.insert(ctx.connection.options.begin() + position,
+                                    field);
+      DOBA_EXPECT_EQUAL(directives::apply(ctx), verdict::kReject);
+    }
+    context after_upgrade;
+    after_upgrade.connection.options = {"upgrade", field};
+    after_upgrade.connection.upgrade_offer = {"websocket"};
+    DOBA_EXPECT_EQUAL(directives::apply(after_upgrade), verdict::kReject);
   }
 }
 

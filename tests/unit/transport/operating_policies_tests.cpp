@@ -77,14 +77,18 @@ DOBA_TEST("connection reservations move release and unwind exactly once") {
     }
     DOBA_EXPECT_EQUAL(budget->used.load(), 1);
     auto two = connection_reservation::acquire(budget);
+    DOBA_EXPECT(two.has_value());
     *one = std::move(*two);
     DOBA_EXPECT_EQUAL(budget->used.load(), 1);
   }
   DOBA_EXPECT_EQUAL(budget->used.load(), 0);
   auto unlimited = std::make_shared<connection_budget>(0);
   std::vector<connection_reservation> leases;
-  for (int i = 0; i < 128; ++i)
-    leases.push_back(std::move(*connection_reservation::acquire(unlimited)));
+  for (int i = 0; i < 128; ++i) {
+    auto lease = connection_reservation::acquire(unlimited);
+    DOBA_EXPECT(lease.has_value());
+    leases.push_back(std::move(*lease));
+  }
   DOBA_EXPECT_EQUAL(unlimited->used.load(), 128);
   leases.clear();
   DOBA_EXPECT_EQUAL(unlimited->used.load(), 0);
@@ -92,6 +96,15 @@ DOBA_TEST("connection reservations move release and unwind exactly once") {
 
 DOBA_TEST("connection admission never exceeds a concurrent global maximum") {
   auto budget = std::make_shared<connection_budget>(3);
+  // Calibrate acceptance and saturation before stressing concurrent turnover.
+  {
+    auto one = connection_reservation::acquire(budget);
+    auto two = connection_reservation::acquire(budget);
+    auto three = connection_reservation::acquire(budget);
+    DOBA_EXPECT(one && two && three);
+    DOBA_EXPECT(!connection_reservation::acquire(budget));
+  }
+  std::atomic<unsigned> accepted{0}, active{0};
   std::atomic<bool> exceeded{false};
   std::vector<std::thread> threads;
   for (int i = 0; i < 8; ++i)
@@ -102,11 +115,16 @@ DOBA_TEST("connection admission never exceeds a concurrent global maximum") {
           exceeded = true;
         }
         if (lease) {
+          ++accepted;
+          if (active.fetch_add(1) >= 3) exceeded = true;
           std::this_thread::yield();
+          --active;
         }
       }
     });
   for (auto& thread : threads) thread.join();
+  DOBA_EXPECT(accepted.load() > 0);
+  DOBA_EXPECT_EQUAL(active.load(), 0U);
   DOBA_EXPECT(!exceeded.load());
   DOBA_EXPECT_EQUAL(budget->used.load(), 0);
 }
@@ -119,9 +137,10 @@ DOBA_TEST("source blocks use the send capacity after their prefix drains") {
           std::as_bytes(std::span(bytes))));
   DOBA_EXPECT(output.push("1234567", {}, std::move(source)));
   DOBA_EXPECT(output.fill());
+  DOBA_EXPECT_EQUAL(output.buffer, "1234567");
   DOBA_EXPECT(output.consume(7));
   DOBA_EXPECT(output.fill());
-  DOBA_EXPECT_EQUAL(output.buffer.size(), 8);
+  DOBA_EXPECT_EQUAL(output.buffer, bytes);
   DOBA_EXPECT(!output.push("x", {}, nullptr));
   DOBA_EXPECT(output.consume(7));
   DOBA_EXPECT(!output.push("x", {}, nullptr));

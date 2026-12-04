@@ -22,6 +22,7 @@
 // implied. See the License for the specific language governing
 // permissions and limitations under the License.
 
+#include <chrono>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -66,6 +67,9 @@ constexpr std::size_t max_response_body_size_in_memory =
 std::string read_source(reader& source) {
   std::string output;
   source.read_all(output);
+  if (!source.eof() || source.failed()) {
+    throw std::runtime_error("response test source did not complete successfully");
+  }
   return output;
 }
 }  // namespace
@@ -132,6 +136,7 @@ DOBA_TEST("moving preserves response state and owned body writers") {
   auto serialized = assigned.serialize();
   const std::string serialized_prefix((wire_prefix(serialized)));
   DOBA_EXPECT(serialized_prefix.starts_with("HTTP/1.1 201 Created\r\n"));
+  DOBA_EXPECT(serialized.source != nullptr);
   DOBA_EXPECT_EQUAL(read_source(*serialized.source), "4\r\nbody\r\n0\r\n\r\n");
 }
 
@@ -219,12 +224,19 @@ DOBA_TEST("bodyless responses survive chained moves") {
   new_constructed.accepted_202();
   constructed = std::move(new_constructed);
   for (response* value : {&source, &constructed, &assigned}) {
-    value->set_body("").set_header("Date", "fixed");
+    value->set_header("Date", "fixed");
     auto serialized = value->serialize();
     const std::string serialized_prefix((wire_prefix(serialized)));
     DOBA_EXPECT(serialized_prefix.find("Content-Length: 0\r\n") !=
                 std::string::npos);
     DOBA_EXPECT(!serialized.source);
+    DOBA_EXPECT(serialized.body.empty());
+    DOBA_EXPECT(serialized_prefix.ends_with("\r\n\r\n"));
+    const std::string_view status =
+        value == &source ? "HTTP/1.1 201 Created\r\n"
+        : value == &constructed ? "HTTP/1.1 202 Accepted\r\n"
+                                : "HTTP/1.1 200 OK\r\n";
+    DOBA_EXPECT(serialized_prefix.starts_with(status));
   }
 }
 
@@ -681,6 +693,7 @@ DOBA_TEST("adopted raw and chunked writers set matching framing") {
   auto raw_serialized = raw_response.serialize();
   DOBA_EXPECT((wire_prefix(raw_serialized)).find("Content-Length: 3\r\n") !=
               std::string_view::npos);
+  DOBA_EXPECT(raw_serialized.source != nullptr);
   DOBA_EXPECT_EQUAL(read_source(*raw_serialized.source), "abc");
   auto chunked = body_writer::chunked();
   DOBA_EXPECT(chunked.write("abc"));
@@ -695,6 +708,7 @@ DOBA_TEST("adopted raw and chunked writers set matching framing") {
   DOBA_EXPECT(chunked_prefix.find("Transfer-Encoding: chunked\r\n") !=
               std::string_view::npos);
   DOBA_EXPECT(chunked_prefix.find("Content-Length:") == std::string_view::npos);
+  DOBA_EXPECT(chunked_serialized.source != nullptr);
   DOBA_EXPECT_EQUAL(read_source(*chunked_serialized.source),
                     "3\r\nabc\r\n0\r\n\r\n");
 }
@@ -992,16 +1006,25 @@ DOBA_TEST("informational 204 205 and 304 responses never serialize bodies") {
 // | [>] serialized views borrow response storage                ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("serialized views borrow response storage") {
-  response value;
+  std::string head_storage, body_storage;
+  response value(policies::kDefaultMaxResponseHeadSize,
+                 policies::kDefaultResponseBodyMemoryThreshold,
+                 head_storage, body_storage);
   value.created_201();
   value.set_header("Date", "fixed").set_body("original");
   auto serialized = value.serialize();
-  DOBA_EXPECT(!serialized.head.empty());
-  const std::string prefix(wire_prefix(serialized));
-  value.internal_server_error_500().set_body("replacement");
-  DOBA_EXPECT_EQUAL(prefix,
+  DOBA_EXPECT_EQUAL(serialized.head.data(), head_storage.data());
+  DOBA_EXPECT_EQUAL(serialized.body.data(), body_storage.data());
+  DOBA_EXPECT_EQUAL(serialized.head.size(), head_storage.size());
+  DOBA_EXPECT_EQUAL(serialized.body.size(), 8);
+  DOBA_EXPECT_EQUAL(wire_prefix(serialized),
                     "HTTP/1.1 201 Created\r\nDate: fixed\r\n"
                     "Content-Length: 8\r\n\r\noriginal");
+  // Change bytes in place: the views remain valid and must see these changes.
+  head_storage[0] = 'h';
+  body_storage[0] = 'O';
+  DOBA_EXPECT_EQUAL(serialized.head.front(), 'h');
+  DOBA_EXPECT_EQUAL(serialized.body.front(), 'O');
 }
 
 // +===========================================================================+
@@ -1269,6 +1292,37 @@ DOBA_TEST("removing the last Date restores automatic generation") {
   DOBA_EXPECT_EQUAL(prefix.find("\r\n", date + 2), date + 8 + 29);
   DOBA_EXPECT_EQUAL(prefix.find("\r\nDate: ", date + 1),
                     std::string_view::npos);
+  const std::string_view stamp = std::string_view(prefix).substr(date + 8, 29);
+  DOBA_EXPECT(stamp.substr(3, 2) == ", ");
+  DOBA_EXPECT(stamp[7] == ' ' && stamp[11] == ' ' && stamp[16] == ' ');
+  DOBA_EXPECT(stamp[19] == ':' && stamp[22] == ':');
+  DOBA_EXPECT(stamp.substr(25) == " GMT");
+  for (const std::size_t offset : {5U, 6U, 12U, 13U, 14U, 15U,
+                                  17U, 18U, 20U, 21U, 23U, 24U}) {
+    DOBA_EXPECT(stamp[offset] >= '0' && stamp[offset] <= '9');
+  }
+  constexpr std::string_view months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+  unsigned month = 0;
+  for (unsigned i = 0; i < 12; ++i) {
+    if (stamp.substr(8, 3) == months[i]) month = i + 1;
+  }
+  const auto number = [&](std::size_t offset) {
+    return (stamp[offset] - '0') * 10 + stamp[offset + 1] - '0';
+  };
+  const int year = number(12) * 100 + number(14);
+  const auto day = std::chrono::year_month_day(
+      std::chrono::year(year), std::chrono::month(month),
+      std::chrono::day(static_cast<unsigned>(number(5))));
+  DOBA_EXPECT(year >= 1601 && day.ok());
+  constexpr std::string_view weekdays[] = {"Sun", "Mon", "Tue", "Wed",
+                                           "Thu", "Fri", "Sat"};
+  DOBA_EXPECT_EQUAL(stamp.substr(0, 3),
+                    weekdays[std::chrono::weekday(std::chrono::sys_days(day))
+                                 .c_encoding()]);
+  DOBA_EXPECT(number(17) <= 23);
+  DOBA_EXPECT(number(20) <= 59);
+  DOBA_EXPECT(number(23) <= 60);
 }
 
 // +===========================================================================+
@@ -1398,6 +1452,7 @@ DOBA_TEST("response adopts a reader at its current position") {
   DOBA_EXPECT(serialized.source != nullptr);
   const std::string prefix((wire_prefix(serialized)));
   DOBA_EXPECT(prefix.find("Content-Length: 5\r\n") != prefix.npos);
+  DOBA_EXPECT(serialized.source != nullptr);
   DOBA_EXPECT_EQUAL(read_source(*serialized.source), "bcdef");
 }
 
@@ -1539,7 +1594,9 @@ DOBA_TEST(
   DOBA_EXPECT(rejected);
 }
 
-DOBA_TEST("a raw reader is copied once into reusable response storage") {
+// Copy count is an optimization, not observed by pointer/content assertions.
+// The isolated resource suite separately checks reuse without heap allocation.
+DOBA_TEST("a raw reader copies remaining bytes into reusable response storage") {
   std::string head, body;
   auto value = response::from(4096, 64, head, body);
   value.ok_200().set_header("Date", "fixed");

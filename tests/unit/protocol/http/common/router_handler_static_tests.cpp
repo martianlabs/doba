@@ -45,13 +45,19 @@ DOBA_TEST("alias accepts and invokes the documented callback") {
           router_handler_static<router_empty_request, router_empty_response>,
           std::function<void(const router_empty_request&,
                              router_empty_response&)>>);
-  bool invoked = false;
+  int calls = 0;
+  const router_empty_request* seen_request = nullptr;
+  router_empty_response* seen_response = nullptr;
   router_handler_static<router_empty_request, router_empty_response> handler =
-      [&invoked](const router_empty_request&, router_empty_response&) {
-        invoked = true;
+      [&](const router_empty_request& req, router_empty_response& res) {
+        calls++;
+    seen_request = &req;
+    seen_response = &res;
       };
   router_empty_request req;
   router_empty_response res;
   handler(req, res);
-  DOBA_EXPECT(invoked);
+  DOBA_EXPECT_EQUAL(calls, 1);
+  DOBA_EXPECT(seen_request == &req);
+  DOBA_EXPECT(seen_response == &res);
 }

@@ -30,9 +30,12 @@
 #include <functional>
 #include <memory>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
+#include "protocol/http/common/auth/apply.h"
+#include "protocol/http/common/middleware_chain.h"
 #include "protocol/http/common/router_handler_parametrized.h"
 #include "protocol/http/common/router_handler_parametrized_async.h"
 
@@ -90,6 +93,51 @@ struct router_handler_signature_base {
                              std::forward<Args>(args)...);
         };
   }
+  template <typename Q, typename S, typename Chain, typename H>
+  static auto with_middleware(
+      Chain chain, H handler,
+      std::function<auth::authentication_result(const Q&)> authenticate = {}) {
+    if constexpr (Chain::empty) {
+      return handler;
+    } else if constexpr (Chain::template asynchronous<Q, S>) {
+      return [chain = std::move(chain), handler = std::move(handler),
+              authenticate = std::move(authenticate)](
+                 const Q& req, S& res,
+                 Args... args) mutable -> common::task<void> {
+        // Preserve reference parameters; value parameters belong to the frame.
+        return chain.invoke_async(
+            req, res,
+            [&req, &res, &handler, &authenticate,
+             arguments = std::tuple<Args...>(
+                 std::forward<Args>(args)...)]() mutable -> LOty {
+              if (!auth::apply(authenticate, req, res)) {
+                if constexpr (std::same_as<LOty, common::task<void>>)
+                  return skipped_handler();
+                else
+                  return;
+              }
+              auto invoke = [&](auto&&... values) -> LOty {
+                return std::invoke(handler, req, res,
+                                   std::forward<decltype(values)>(values)...);
+              };
+              return std::apply(invoke, std::move(arguments));
+            });
+      };
+    } else {
+      static_assert(
+          std::same_as<LOty, void>,
+          "A synchronous middleware chain cannot wrap an asynchronous handler");
+      return [chain = std::move(chain), handler = std::move(handler),
+              authenticate = std::move(authenticate)](const Q& req, S& res,
+                                                      Args... args) mutable {
+        chain.invoke(req, res, [&] {
+          if (auth::apply(authenticate, req, res))
+            std::invoke(handler, req, res, std::forward<Args>(args)...);
+        });
+      };
+    }
+  }
+  static common::task<void> skipped_handler() { co_return; }
   // +=========================================================================+
   // | [>] make_parametrized                                        ( public ) |
   // +-------------------------------------------------------------------------+

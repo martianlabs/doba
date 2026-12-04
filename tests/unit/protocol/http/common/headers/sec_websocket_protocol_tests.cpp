@@ -96,6 +96,7 @@ DOBA_TEST("check accepts protocol list boundaries") {
       "!#$%&'*+-.^_`|~",
       ",,chat,,superchat,",
       "chat,CHAT",
+      "first,second,third",
   };
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
@@ -115,5 +116,14 @@ DOBA_TEST("check rejects protocol list boundaries") {
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
     DOBA_EXPECT(!sec_websocket_protocol::check(source));
+  }
+  for (const auto invalid : {"bad/protocol", "bad=1", "\"bad\""}) {
+    for (const auto& value : {
+             std::string(invalid) + ",second,third",
+             "first," + std::string(invalid) + ",third",
+             "first,second," + std::string(invalid)}) {
+      martianlabs::doba::tests::unit::test_helper::set_context(value);
+      DOBA_EXPECT(!sec_websocket_protocol::check(value));
+    }
   }
 }

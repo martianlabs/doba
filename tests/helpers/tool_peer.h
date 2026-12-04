@@ -45,6 +45,7 @@
 #include <climits>
 #include <cstdint>
 #include <memory>
+#include <system_error>
 
 #include "tool_support.h"
 
@@ -141,14 +142,14 @@ class peer {
   // +=========================================================================+
   // | [>] CONSTRUCTORs                                             ( public ) |
   // +-------------------------------------------------------------------------+
-  explicit peer(uint16_t port) {
+  explicit peer(uint16_t port, uint8_t loopback_octet = 1) {
     initialize();
     socket_ = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     require(socket_ != invalid, "Cannot create client socket");
     timeout(5s);
     sockaddr_in address{};
     address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_addr.s_addr = htonl(0x7f000000U | loopback_octet);
     address.sin_port = htons(port);
     if (::connect(socket_, reinterpret_cast<sockaddr*>(&address),
                   sizeof(address)) != 0) {
@@ -234,7 +235,14 @@ class peer {
       auto count = ::send(socket_, data.data(), data.size(), MSG_NOSIGNAL);
       if (count < 0 && errno == EINTR) continue;
 #endif
-      require(count > 0, "Peer socket send failed or timed out");
+      if (count < 0) {
+#ifdef _WIN32
+        throw std::system_error(WSAGetLastError(), std::system_category(), "Peer socket send");
+#else
+        throw std::system_error(errno, std::system_category(), "Peer socket send");
+#endif
+      }
+      require(count > 0, "Peer socket send made no progress");
       data.remove_prefix(static_cast<size_t>(count));
     }
   }
@@ -251,7 +259,13 @@ class peer {
       count = recv(socket_, data.data(), data.size(), 0);
     } while (count < 0 && errno == EINTR);
 #endif
-    require(count >= 0, "Peer socket receive failed or timed out");
+    if (count < 0) {
+#ifdef _WIN32
+      throw std::system_error(WSAGetLastError(), std::system_category(), "Peer socket receive");
+#else
+      throw std::system_error(errno, std::system_category(), "Peer socket receive");
+#endif
+    }
     data.resize(static_cast<size_t>(count));
     return data;
   }
@@ -324,6 +338,10 @@ class peer {
   // +=========================================================================+
   // | [>] shutdown_tls                                             ( public ) |
   // +-------------------------------------------------------------------------+
+  long verification_result() const {
+    require(ssl_ != nullptr, "TLS verification requested before setup");
+    return SSL_get_verify_result(ssl_);
+  }
   void shutdown_tls() {
     auto deadline = clock::now() + 10s;
     for (;;) {

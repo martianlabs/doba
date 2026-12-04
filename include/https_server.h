@@ -62,11 +62,21 @@ class https_server
     requires(sizeof...(AUty) == 0)
       : base(configure(std::move(configuration)),
              std::move(engine_configuration)) {}
+  template <typename Chain>
+    requires(sizeof...(AUty) == 0 && std::constructible_from<ROty, Chain>)
   https_server(transport::tls_policies configuration,
                typename ENty::policies_type engine_configuration,
-               std::tuple<AUty...> authentication)
+               Chain middleware)
       : base(configure(std::move(configuration)),
-             std::move(engine_configuration), std::move(authentication)) {}
+             std::move(engine_configuration), std::move(middleware)) {}
+
+  template <typename... RouterArgs>
+  https_server(transport::tls_policies configuration,
+               typename ENty::policies_type engine_configuration,
+               std::tuple<AUty...> authentication, RouterArgs&&... router_args)
+      : base(configure(std::move(configuration)),
+             std::move(engine_configuration), std::move(authentication),
+             std::forward<RouterArgs>(router_args)...) {}
 
  private:
   // +=========================================================================+

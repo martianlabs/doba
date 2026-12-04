@@ -276,12 +276,15 @@ DOBA_TEST("HTTP/1.1 serves coalesced requests before a partial successor") {
   const auto second = receive_http_response(client);
   DOBA_EXPECT(first.has_value());
   DOBA_EXPECT(second.has_value());
+  DOBA_EXPECT_EQUAL(first->status, "HTTP/1.1 200 OK");
   DOBA_EXPECT_EQUAL(first->body, "data");
+  DOBA_EXPECT_EQUAL(second->status, "HTTP/1.1 200 OK");
   DOBA_EXPECT_EQUAL(second->body, "two");
   DOBA_EXPECT(!client.has_data(std::chrono::milliseconds(100)));
   DOBA_EXPECT(client.send_all(".com\r\n\r\n"));
   const auto third = receive_http_response(client);
   DOBA_EXPECT(third.has_value());
+  DOBA_EXPECT_EQUAL(third->status, "HTTP/1.1 200 OK");
   DOBA_EXPECT_EQUAL(third->body, "three");
 }
 
@@ -709,32 +712,23 @@ DOBA_TEST("HTTP/1.1 preserves streamed HEAD framing before another reply") {
     DOBA_EXPECT(client.connect(port));
     DOBA_EXPECT(client.send_all(
         "HEAD /resource HTTP/1.1\r\nHost: example.com\r\n\r\n"));
-    std::string head;
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(3);
-    while (!head.ends_with("\r\n\r\n")) {
-      DOBA_EXPECT(head.size() < 16384);
-      const auto remaining =
-          std::chrono::duration_cast<std::chrono::milliseconds>(
-              deadline - std::chrono::steady_clock::now());
-      DOBA_EXPECT(remaining.count() > 0);
-      const auto byte = client.receive(1, remaining);
-      DOBA_EXPECT(byte.has_value());
-      head += *byte;
-    }
-    DOBA_EXPECT(head.starts_with("HTTP/1.1 200 OK\r\n"));
+    const auto head = receive_http_response(client, true);
+    DOBA_EXPECT(head.has_value());
+    DOBA_EXPECT_EQUAL(head->status, "HTTP/1.1 200 OK");
+    DOBA_EXPECT(head->body.empty());
     if (chunked) {
-      DOBA_EXPECT(head.find("Transfer-Encoding: chunked\r\n") !=
-                  std::string::npos);
-      DOBA_EXPECT(head.find("Content-Length:") == std::string::npos);
+      DOBA_EXPECT_EQUAL(head->header("Transfer-Encoding").value_or(""),
+                        "chunked");
+      DOBA_EXPECT(!head->header("Content-Length").has_value());
     } else {
-      DOBA_EXPECT(head.find("Content-Length: 8\r\n") != std::string::npos);
-      DOBA_EXPECT(head.find("Transfer-Encoding:") == std::string::npos);
+      DOBA_EXPECT_EQUAL(head->header("Content-Length").value_or(""), "8");
+      DOBA_EXPECT(!head->header("Transfer-Encoding").has_value());
     }
     DOBA_EXPECT(
         client.send_all("GET /resource HTTP/1.1\r\nHost: example.com\r\n\r\n"));
     const auto get = receive_http_response(client);
     DOBA_EXPECT(get.has_value());
+    DOBA_EXPECT_EQUAL(get->status, "HTTP/1.1 200 OK");
     DOBA_EXPECT_EQUAL(get->body, "resource");
     DOBA_EXPECT(!client.has_data(std::chrono::milliseconds(100)));
   }
@@ -792,6 +786,16 @@ DOBA_TEST("HTTP/1.1 rejects invalid header syntax and its successor") {
     return;
   });
   http_server.start();
+  // Calibrate the watched route before sending the rejected pipeline.
+  DOBA_EXPECT(client.connect(port));
+  DOBA_EXPECT(client.send_all(
+      "GET /resource HTTP/1.1\r\nHost: example.com\r\n\r\n"));
+  const auto healthy = receive_http_response(client);
+  DOBA_EXPECT(healthy.has_value());
+  DOBA_EXPECT_EQUAL(healthy->status, "HTTP/1.1 200 OK");
+  DOBA_EXPECT_EQUAL(healthy->body, "unexpected");
+  DOBA_EXPECT_EQUAL(calls.load(), 1U);
+  client.close();
   DOBA_EXPECT(client.connect(port));
   DOBA_EXPECT(
       client.send_all("GET /resource HTTP/1.1\r\nHost: example.com\r\n"
@@ -803,7 +807,7 @@ DOBA_TEST("HTTP/1.1 rejects invalid header syntax and its successor") {
   DOBA_EXPECT_EQUAL(rejected->body, "Invalid request content!");
   DOBA_EXPECT(client.wait_for_close(std::chrono::seconds(3)));
   http_server.stop();
-  DOBA_EXPECT_EQUAL(calls.load(), 0);
+  DOBA_EXPECT_EQUAL(calls.load(), 1);
 }
 
 // +===========================================================================+
@@ -823,6 +827,16 @@ DOBA_TEST(
     return;
   });
   http_server.start();
+  // Calibrate the watched route before sending the rejected pipeline.
+  DOBA_EXPECT(client.connect(port));
+  DOBA_EXPECT(client.send_all(
+      "GET /resource HTTP/1.1\r\nHost: example.com\r\n\r\n"));
+  const auto healthy = receive_http_response(client);
+  DOBA_EXPECT(healthy.has_value());
+  DOBA_EXPECT_EQUAL(healthy->status, "HTTP/1.1 200 OK");
+  DOBA_EXPECT_EQUAL(healthy->body, "unexpected");
+  DOBA_EXPECT_EQUAL(calls.load(), 1U);
+  client.close();
   DOBA_EXPECT(client.connect(port));
   DOBA_EXPECT(
       client.send_all("GET /resource HTTP/1.1\r\nHost: example.com\r\n"
@@ -834,7 +848,7 @@ DOBA_TEST(
   DOBA_EXPECT_EQUAL(rejected->body, "Invalid request content!");
   DOBA_EXPECT(client.wait_for_close(std::chrono::seconds(3)));
   http_server.stop();
-  DOBA_EXPECT_EQUAL(calls.load(), 0);
+  DOBA_EXPECT_EQUAL(calls.load(), 1);
 }
 
 // +===========================================================================+
@@ -885,6 +899,15 @@ DOBA_TEST("HTTP/1.1 closes incomplete raw input without dispatch") {
                           return;
                         });
   http_server.start();
+  // The same route and framing must first accept a complete body.
+  DOBA_EXPECT(client.connect(port));
+  DOBA_EXPECT(client.send_all("POST /echo HTTP/1.1\r\nHost: example.com\r\nContent-Length: 7\r\n\r\npayload"));
+  const auto healthy = receive_http_response(client);
+  DOBA_EXPECT(healthy.has_value());
+  DOBA_EXPECT_EQUAL(healthy->status, "HTTP/1.1 200 OK");
+  DOBA_EXPECT_EQUAL(healthy->body, "payload");
+  DOBA_EXPECT_EQUAL(calls.load(), 1U);
+  client.close();
   DOBA_EXPECT(client.connect(port));
   DOBA_EXPECT(
       client.send_all("POST /echo HTTP/1.1\r\nHost: example.com\r\n"
@@ -895,7 +918,7 @@ DOBA_TEST("HTTP/1.1 closes incomplete raw input without dispatch") {
   DOBA_EXPECT(received.has_value());
   DOBA_EXPECT_EQUAL(client.error(), "eof");
   http_server.stop();
-  DOBA_EXPECT_EQUAL(calls.load(), 0);
+  DOBA_EXPECT_EQUAL(calls.load(), 1);
 }
 
 // +===========================================================================+
@@ -915,6 +938,15 @@ DOBA_TEST("HTTP/1.1 closes incomplete chunked input without dispatch") {
                           return;
                         });
   http_server.start();
+  // The same route and framing must first accept a complete body.
+  DOBA_EXPECT(client.connect(port));
+  DOBA_EXPECT(client.send_all("POST /echo HTTP/1.1\r\nHost: example.com\r\nTransfer-Encoding: chunked\r\n\r\n7\r\npayload\r\n0\r\n\r\n"));
+  const auto healthy = receive_http_response(client);
+  DOBA_EXPECT(healthy.has_value());
+  DOBA_EXPECT_EQUAL(healthy->status, "HTTP/1.1 200 OK");
+  DOBA_EXPECT_EQUAL(healthy->body, "payload");
+  DOBA_EXPECT_EQUAL(calls.load(), 1U);
+  client.close();
   DOBA_EXPECT(client.connect(port));
   DOBA_EXPECT(
       client.send_all("POST /echo HTTP/1.1\r\nHost: example.com\r\n"
@@ -925,7 +957,7 @@ DOBA_TEST("HTTP/1.1 closes incomplete chunked input without dispatch") {
   DOBA_EXPECT(received.has_value());
   DOBA_EXPECT_EQUAL(client.error(), "eof");
   http_server.stop();
-  DOBA_EXPECT_EQUAL(calls.load(), 0);
+  DOBA_EXPECT_EQUAL(calls.load(), 1);
 }
 
 // +===========================================================================+
@@ -1058,13 +1090,12 @@ DOBA_TEST("HTTP/1.1 completes a large response before a short successor") {
   http_server.start();
   DOBA_EXPECT(client.connect(port));
   DOBA_EXPECT(
-      client.send_all("GET /large HTTP/1.1\r\nHost: example.com\r\n\r\n"));
+      client.send_all("GET /large HTTP/1.1\r\nHost: example.com\r\n\r\n"
+                      "GET /next HTTP/1.1\r\nHost: example.com\r\n\r\n"));
   const auto large = receive_http_response(client);
   DOBA_EXPECT(large.has_value());
   DOBA_EXPECT_EQUAL(large->status, "HTTP/1.1 200 OK");
   DOBA_EXPECT_EQUAL(large->body, payload);
-  DOBA_EXPECT(
-      client.send_all("GET /next HTTP/1.1\r\nHost: example.com\r\n\r\n"));
   const auto next = receive_http_response(client);
   DOBA_EXPECT(next.has_value());
   DOBA_EXPECT_EQUAL(next->status, "HTTP/1.1 200 OK");

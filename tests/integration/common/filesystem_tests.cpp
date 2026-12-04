@@ -47,7 +47,9 @@ using martianlabs::doba::common::filesystem;
 DOBA_TEST("filesystem readers retain separate cursors across ownership moves") {
   file_directory directory;
   fs::create_directory(directory.path() / "sub");
-  const std::string input(131071, 'x');
+  std::string input(131071, '\0');
+  for (std::size_t i = 0; i < input.size(); ++i)
+    input[i] = static_cast<char>(i % 251);
   directory.write("sub/data", input);
   std::error_code error;
   filesystem first;
@@ -57,11 +59,18 @@ DOBA_TEST("filesystem readers retain separate cursors across ownership moves") {
   martianlabs::doba::common::reader reader(std::move(first));
   std::array<std::byte, 13> buffer{};
   DOBA_EXPECT_EQUAL(reader.read(buffer), buffer.size());
+  DOBA_EXPECT_EQUAL(
+      std::string_view(reinterpret_cast<const char*>(buffer.data()),
+                       buffer.size()),
+      std::string_view(input).substr(0, buffer.size()));
   auto moved = std::move(reader);
   std::string output;
   moved.read_all(output);
   DOBA_EXPECT_EQUAL(output, input.substr(buffer.size()));
-  DOBA_EXPECT_EQUAL(second.read(buffer), buffer.size());
+  martianlabs::doba::common::reader independent(std::move(second));
+  std::string complete;
+  DOBA_EXPECT_EQUAL(independent.read_all(complete), input.size());
+  DOBA_EXPECT_EQUAL(complete, input);
   DOBA_EXPECT(!moved.failed());
   DOBA_EXPECT_EQUAL(moved.size().value(), input.size());
 }

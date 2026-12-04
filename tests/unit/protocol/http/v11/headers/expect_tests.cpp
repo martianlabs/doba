@@ -61,6 +61,7 @@ DOBA_TEST("check accepts expectations") {
   DOBA_EXPECT(expect::check("100-continue, foo=bar", parsed));
   DOBA_EXPECT_EQUAL(parsed.elements.size(), 2u);
   DOBA_EXPECT_EQUAL(parsed.elements[0], "100-continue");
+  DOBA_EXPECT_EQUAL(parsed.elements[1], "foo=bar");
 }
 
 // +===========================================================================+
@@ -90,6 +91,14 @@ DOBA_TEST("interpret recognizes only 100 continue") {
   DOBA_EXPECT(state.expects_continue);
   parsed.elements.push_back("extension");
   DOBA_EXPECT_EQUAL(expect::interpret(parsed, state, policy), verdict::kReject);
+  connection partial;
+  DOBA_EXPECT_EQUAL(expect::interpret(parsed, partial, policy), verdict::kReject);
+  DOBA_EXPECT(partial.expects_continue);
+  connection rejected_first;
+  parsed_parameter_list reversed{{"extension", "100-continue"}};
+  DOBA_EXPECT_EQUAL(expect::interpret(reversed, rejected_first, policy),
+                    verdict::kReject);
+  DOBA_EXPECT(!rejected_first.expects_continue);
 }
 
 // +===========================================================================+

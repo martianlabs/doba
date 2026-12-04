@@ -45,12 +45,16 @@ DOBA_TEST("check parses protocol offers") {
   DOBA_EXPECT_EQUAL(parsed.elements.size(), 3u);
   DOBA_EXPECT_EQUAL(parsed.elements[0], "HTTP/2.0");
   DOBA_EXPECT_EQUAL(parsed.elements[1], "websocket");
+  DOBA_EXPECT_EQUAL(parsed.elements[2], "h2c/1");
   const std::string padded = "xwebsocket, h2cy";
   parsed_token_list bounded;
   DOBA_EXPECT(upgrade::check(std::string_view(padded).substr(1, 14), bounded));
   DOBA_EXPECT_EQUAL(bounded.elements.size(), 2u);
+  DOBA_EXPECT_EQUAL(bounded.elements[0], "websocket");
+  DOBA_EXPECT_EQUAL(bounded.elements[1], "h2c");
   parsed_token_list empty;
   DOBA_EXPECT(upgrade::check("", empty));
+  DOBA_EXPECT(empty.elements.empty());
 }
 
 // +===========================================================================+
@@ -79,11 +83,15 @@ DOBA_TEST("interpret applies upgrade policy") {
   DOBA_EXPECT_EQUAL(upgrade::interpret(parsed, state, policy),
                     verdict::kAccept);
   DOBA_EXPECT_EQUAL(state.upgrade_offer.size(), 2u);
+  DOBA_EXPECT_EQUAL(state.upgrade_offer[0], "websocket");
+  DOBA_EXPECT_EQUAL(state.upgrade_offer[1], "h2c");
   policy.allow_upgrade = false;
   martianlabs::doba::protocol::http::v11::connection denied;
   DOBA_EXPECT_EQUAL(upgrade::interpret(parsed, denied, policy),
                     verdict::kReject);
   DOBA_EXPECT_EQUAL(denied.upgrade_offer.size(), 2u);
+  DOBA_EXPECT_EQUAL(denied.upgrade_offer[0], "websocket");
+  DOBA_EXPECT_EQUAL(denied.upgrade_offer[1], "h2c");
 }
 
 // +===========================================================================+

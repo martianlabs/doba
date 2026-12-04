@@ -31,12 +31,17 @@
 using namespace martianlabs::doba::tests::tools;
 
 template <class Function>
-static void rejected(Function function) {
+static void rejected(Function function, std::string_view diagnostic = {}) {
   bool failed = false;
   try {
     function();
-  } catch (const std::exception&) {
+  } catch (const std::exception& error) {
     failed = true;
+    require(diagnostic.empty() ||
+                std::string_view(error.what()).find(diagnostic) !=
+                    std::string_view::npos,
+            "Negative tool control failed for the wrong reason: " +
+                std::string(error.what()));
   }
   require(failed, "Negative tool control was accepted");
 }
@@ -105,6 +110,25 @@ int main(int argc, char** argv) {
     std::cerr << argv[2];
     return 0;
   }
+  if (argc == 3 && std::string(argv[1]) == "--stop-control") {
+    const std::string mode = argv[2];
+#ifndef _WIN32
+    if (mode == "signal-error")
+      std::signal(SIGTERM, +[](int) { std::_Exit(7); });
+    if (mode == "signal-exit-code")
+      std::signal(SIGTERM, +[](int) { std::_Exit(128 + SIGTERM); });
+    if (mode == "ignore-signal") std::signal(SIGTERM, SIG_IGN);
+#endif
+    std::cout << "READY\n" << std::flush;
+    std::string command;
+    std::getline(std::cin, command);
+    if (mode == "diagnostic" || mode == "stdout-diagnostic") {
+      auto& stream = mode == "diagnostic" ? std::cerr : std::cout;
+      stream << "AddressSanitizer: CHECK failed: shutdown control\n"
+             << std::flush;
+    }
+    return mode == "exit-error" ? 7 : 0;
+  }
   return guarded([&] {
     require(process::text("") == "" &&
                 process::text("\r\n\n\rX\r\r\nend\r") == "\n\n\rX\r\nend\r",
@@ -150,6 +174,43 @@ int main(int argc, char** argv) {
     }
     clean_diagnostics("ordinary example diagnostics\n");
     clean_diagnostics("AddressSanitizer Init done\n");
+    clean_diagnostics("AddressSanitizer: libc interceptors initialized\n");
+    {
+      process child({argv[0], "--stop-control", "wait"});
+      child.expect_output("READY\n");
+      child.stop(5s);
+      child.stop(5s);
+      require(child.poll(), "Requested stop did not reap the child");
+    }
+    for (auto mode : {"clean", "exit-error", "diagnostic",
+                      "stdout-diagnostic"}) {
+      process child({argv[0], "--stop-control", mode});
+      child.expect_output("READY\n");
+      child.send("finish\n");
+      const int expected = std::string_view(mode) == "exit-error" ? 7 : 0;
+      require(child.wait(5s) == expected, "Stop fixture exited unexpectedly");
+      if (std::string_view(mode) == "clean") {
+        child.stop(5s);
+      } else {
+        rejected([&] { child.stop(5s); },
+                 expected ? "Unexpected child exit during stop: 7"
+                          : "Sanitizer diagnostic in child process");
+      }
+    }
+#ifndef _WIN32
+    for (auto mode : {"signal-error", "signal-exit-code"}) {
+      process child({argv[0], "--stop-control", mode});
+      child.expect_output("READY\n");
+      rejected([&] { child.stop(5s); }, "Unexpected child exit during stop");
+    }
+    {
+      process child({argv[0], "--stop-control", "ignore-signal"});
+      child.expect_output("READY\n");
+      rejected([&] { child.stop(100ms); }, "Child deadline exceeded");
+      require(child.poll() && child.wait(5s) == 128 + SIGKILL,
+              "Timed-out stop did not reap its child");
+    }
+#endif
     std::vector<std::string> command{
         argv[0],      "--echo", "",           "two words",  "quote\"value",
         "trailing\\", "\\\"",   "tab\tvalue", "line\nvalue"};
@@ -193,11 +254,14 @@ int main(int argc, char** argv) {
           "ERROR: LeakSanitizer: detected memory leaks",
           "FATAL: ThreadSanitizer: unexpected memory mapping",
           "AddressSanitizer:DEADLYSIGNAL",
+          "AddressSanitizer: CHECK failed: asan_poisoning.cpp:77 "
+          "\"((IsAligned(end, (1ULL << 3)))) != (0)\" (0x0, 0x0)",
           "test.cpp:2: runtime error: index out of bounds",
           "ThreadSanitizer: reported 3 warnings"}) {
       auto child = run({argv[0], "--diagnostic", finding}, 5s);
       require(child.code == 0, "Diagnostic child did not exit cleanly");
-      rejected([&] { clean_diagnostics(child.errors); });
+      rejected([&] { clean_diagnostics(child.errors); },
+               "Sanitizer diagnostic in child process");
     }
     require(sha256("") ==
                     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b78"
@@ -218,6 +282,11 @@ int main(int argc, char** argv) {
     }
     auto value = json::parse(
         "{\"a\":[null,true,false,-1.25e2,\"\\u00e9\\ud83d\\ude80\"]}");
+    const auto& elements = value["a"].items();
+    require(elements.size() == 5 && elements[0].null() && elements[1].boolean() &&
+                !elements[2].boolean() && elements[3].number() == -125 &&
+                elements[4].string() == "\xc3\xa9\xf0\x9f\x9a\x80",
+            "JSON literals, exponent or Unicode decoded incorrectly");
     require(json::parse(value.dump()) == value, "JSON round trip differs");
     rejected([&] {
       json::parse(std::string(129, '[') + "0" + std::string(129, ']'));

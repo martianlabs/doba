@@ -65,8 +65,8 @@ DOBA_TEST("HTTP/1.1 runs synchronous pipelines with multiple IOCP workers") {
   DOBA_EXPECT(port != 0);
   http_server<> http_server(
       {.worker_count = 2, .ip = "127.0.0.1", .port = std::to_string(port)});
-  http_server.add_route("GET", "/wait", [](const request&, response& res) {
-    text_response(res, "ready");
+  http_server.add_route("GET", "/wait/:id", [](const request&, response& res, int id) {
+    text_response(res, std::to_string(id));
   });
   http_server.start();
   std::atomic<int> connected{0};
@@ -74,15 +74,18 @@ DOBA_TEST("HTTP/1.1 runs synchronous pipelines with multiple IOCP workers") {
   std::atomic<int> received{0};
   std::atomic<int> server_errors{0};
   std::atomic<int> passed{0};
+  std::atomic<int> closed{0};
   std::vector<std::jthread> clients;
   for (int i = 0; i < 32; i++) {
-    clients.emplace_back([&]() {
+    clients.emplace_back([&, i]() {
       tcpip_client client;
       if (!client.connect(port)) return;
       connected++;
       std::string pipeline;
       for (int request = 0; request < 16; ++request) {
-        pipeline += "GET /wait HTTP/1.1\r\nHost: localhost\r\n\r\n";
+        pipeline += "GET /wait/" + std::to_string(i * 16 + request) +
+                    " HTTP/1.1\r\nHost: localhost\r\n" +
+                    (request == 15 ? "Connection: close\r\n\r\n" : "\r\n");
       }
       if (!client.send_all(pipeline)) return;
       sent++;
@@ -91,11 +94,13 @@ DOBA_TEST("HTTP/1.1 runs synchronous pipelines with multiple IOCP workers") {
         if (!result) return;
         received++;
         if (result->status.starts_with("HTTP/1.1 500 ")) server_errors++;
-        if (result->status.starts_with("HTTP/1.1 200 ") &&
-            result->body == "ready") {
+        if (result->status == "HTTP/1.1 200 OK" &&
+            result->body == std::to_string(i * 16 + request)) {
           passed++;
         }
       }
+      const auto eof = client.receive_until_close(256);
+      if (eof && eof->empty()) ++closed;
     });
   }
   for (auto& client : clients) client.join();
@@ -104,5 +109,6 @@ DOBA_TEST("HTTP/1.1 runs synchronous pipelines with multiple IOCP workers") {
   DOBA_EXPECT_EQUAL(received.load(), 32 * 16);
   DOBA_EXPECT_EQUAL(server_errors.load(), 0);
   DOBA_EXPECT_EQUAL(passed.load(), 32 * 16);
+  DOBA_EXPECT_EQUAL(closed.load(), 32);
   http_server.stop();
 }

@@ -32,6 +32,7 @@
 
 #include "../../helpers/concurrency.h"
 #include "http_server.h"
+#include "http_test_helper.h"
 #include "tcpip_client.h"
 #include "test_helper.h"
 #include "wait_count.h"
@@ -65,33 +66,10 @@ struct plain_peer {
 };
 template <class Peer>
 bool reply(Peer& peer, std::string_view expected) {
-  std::string head;
-  while (!head.ends_with("\r\n\r\n") && head.size() < 4096) {
-    auto byte = peer.receive(1);
-    if (!byte) {
-      test_helper::set_context(peer.socket.error());
-      return false;
-    }
-    head += *byte;
-  }
-  if (!head.starts_with("HTTP/1.1 200")) {
-    test_helper::set_context(head);
-    return false;
-  }
-  while (!expected.empty()) {
-    auto size = std::min<std::size_t>(65536, expected.size());
-    auto bytes = peer.receive(size);
-    if (!bytes) {
-      test_helper::set_context(peer.socket.error());
-      return false;
-    }
-    if (*bytes != expected.substr(0, size)) {
-      test_helper::set_context("Unexpected response body bytes");
-      return false;
-    }
-    expected.remove_prefix(size);
-  }
-  return true;
+  const auto response = receive_http_response(peer.socket);
+  return response && response->status == "HTTP/1.1 200 OK" &&
+         response->body == expected &&
+         response->header("Content-Length") == std::to_string(expected.size());
 }
 
 template <class Server, class Peer, class Policies>

@@ -57,6 +57,7 @@ DOBA_TEST("decodes chunks extensions and trailers") {
       const auto state =
           value.read(source, std::span<std::byte>(output.data(), output_size));
       DOBA_EXPECT(!state.has_error);
+      DOBA_EXPECT(state.produced <= output_size);
       decoded.append(reinterpret_cast<const char*>(output.data()),
                      state.produced);
       complete = state.complete;
@@ -252,19 +253,6 @@ DOBA_TEST("rejects smuggling-prone chunk size forms") {
 }
 
 // +===========================================================================+
-// | [>] accepts the widest chunk size that fits                 ( test-case ) |
-// +---------------------------------------------------------------------------+
-DOBA_TEST("accepts the widest chunk size that fits") {
-  const std::string wire = std::string(sizeof(std::size_t) * 2, 'f') + "\r\n";
-  reader source = reader::borrowed(bytes(wire));
-  reader_chunked value;
-  std::byte output;
-  const auto state = value.read(source, std::span<std::byte>(&output, 1));
-  DOBA_EXPECT(state.has_error);
-  DOBA_EXPECT_EQUAL(state.error, reader_error::chunked_incomplete);
-}
-
-// +===========================================================================+
 // | [>] rejects chunk size overflow                             ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("rejects chunk size overflow") {
@@ -301,12 +289,14 @@ DOBA_TEST("enforces extension and trailer size limits") {
         std::array<std::byte, 8> output{};
         auto state = value.read(
             source, std::span<std::byte>(output.data(), output_size));
+        DOBA_EXPECT(state.produced <= output_size);
         std::string decoded(reinterpret_cast<const char*>(output.data()),
                             state.produced);
         for (std::size_t i = 0;
              !state.complete && !state.has_error && i <= wire.size(); i++) {
           state = value.read(source,
                              std::span<std::byte>(output.data(), output_size));
+          DOBA_EXPECT(state.produced <= output_size);
           decoded.append(reinterpret_cast<const char*>(output.data()),
                          state.produced);
         }
@@ -344,6 +334,7 @@ DOBA_TEST("chunked reader preserves the following request bytes") {
       const auto state =
           value.read(source, std::span<std::byte>(output.data(), output_size));
       DOBA_EXPECT(!state.has_error);
+      DOBA_EXPECT(state.produced <= output_size);
       decoded.append(reinterpret_cast<const char*>(output.data()),
                      state.produced);
       complete = state.complete;

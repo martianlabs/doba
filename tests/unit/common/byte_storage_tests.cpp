@@ -325,6 +325,7 @@ DOBA_TEST("spill move assignment releases the previous file") {
     DOBA_EXPECT(destination.write("old", 3));
     destination.finish(3);
     const auto previous_file = only_spill_file(directory.path());
+    DOBA_EXPECT(!previous_file.empty());
     {
       byte_storage source(
           byte_storage_options{.spill_to_disk_threshold = 1,
@@ -364,6 +365,7 @@ DOBA_TEST("memory move assignment releases a spilled destination") {
     DOBA_EXPECT(destination.write("old", 3));
     destination.finish(3);
     const auto previous_file = only_spill_file(directory.path());
+    DOBA_EXPECT(!previous_file.empty());
     {
       byte_storage source(
           byte_storage_options{.spill_to_disk_threshold = 0,
@@ -573,4 +575,53 @@ DOBA_TEST("memory storage can grow after its read cursor reaches EOF") {
   DOBA_EXPECT(!value.fetch(next));
   DOBA_EXPECT_EQUAL(next, std::byte{'!'});
   DOBA_EXPECT(value.ok());
+}
+
+DOBA_TEST("explicit spilling is idempotent and preserves the consumed prefix") {
+  spill_directory directory{"doba_byte_storage_"};
+  {
+    byte_storage value(byte_storage_options{
+        .spill_to_disk_threshold = 0, .spill_dir = directory.path().string()});
+    DOBA_EXPECT(value.write("abcdef", 6));
+    char first = '!';
+    DOBA_EXPECT_EQUAL(value.read(&first, 1), 1);
+    DOBA_EXPECT_EQUAL(first, 'a');
+    DOBA_EXPECT(std::filesystem::is_empty(directory.path()));
+    DOBA_EXPECT(value.spill());
+    const auto path = only_spill_file(directory.path());
+    DOBA_EXPECT(!path.empty());
+    DOBA_EXPECT(value.spill());
+    DOBA_EXPECT_EQUAL(only_spill_file(directory.path()), path);
+    DOBA_EXPECT(value.write("GH", 2));
+    value.finish(8);
+    std::array<char, 9> output;
+    output.fill('!');
+    DOBA_EXPECT_EQUAL(value.read(output.data(), 7), 7);
+    DOBA_EXPECT_EQUAL(std::string_view(output.data(), 7), "bcdefGH");
+    DOBA_EXPECT_EQUAL(output[7], '!');
+    DOBA_EXPECT(value.exhausted());
+    DOBA_EXPECT(value.ok());
+  }
+  DOBA_EXPECT(std::filesystem::is_empty(directory.path()));
+}
+
+DOBA_TEST("unlinking a spill keeps its open contents and repeated cleanup safe") {
+  spill_directory directory{"doba_byte_storage_"};
+  {
+    byte_storage value(byte_storage_options{
+        .spill_to_disk_threshold = 1, .spill_dir = directory.path().string()});
+    DOBA_EXPECT(value.write("body", 4));
+    value.finish(4);
+    const auto path = only_spill_file(directory.path());
+    DOBA_EXPECT(!path.empty());
+    value.unlink_file();
+    value.unlink_file();
+    DOBA_EXPECT(!std::filesystem::exists(path));
+    std::array<char, 4> output{};
+    DOBA_EXPECT_EQUAL(value.read(output.data(), output.size()), 4);
+    DOBA_EXPECT_EQUAL(std::string_view(output.data(), output.size()), "body");
+    DOBA_EXPECT(value.exhausted());
+    DOBA_EXPECT(value.ok());
+  }
+  DOBA_EXPECT(std::filesystem::is_empty(directory.path()));
 }

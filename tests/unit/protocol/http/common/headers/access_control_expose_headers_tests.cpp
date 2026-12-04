@@ -126,5 +126,12 @@ DOBA_TEST("check rejects token boundaries") {
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
     DOBA_EXPECT(!access_control_expose_headers::check(source));
+    for (const auto& list : {
+             std::string(source) + ", X-Valid, Y-Valid",
+             "X-Valid, " + std::string(source) + ", Y-Valid",
+             "X-Valid, Y-Valid, " + std::string(source)}) {
+      martianlabs::doba::tests::unit::test_helper::set_context(list);
+      DOBA_EXPECT(!access_control_expose_headers::check(list));
+    }
   }
 }

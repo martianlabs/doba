@@ -44,6 +44,7 @@ DOBA_TEST("check accepts valid values") {
       "CUSTOM-METHOD",
       "GET, HEAD, POST",
       ", GET, , PUT,",
+      "GET, GET, GET",
   };
   for (const auto source : cases) {
     DOBA_EXPECT(allow::check(source));
@@ -62,6 +63,15 @@ DOBA_TEST("check rejects invalid values") {
   };
   for (const auto source : cases) {
     DOBA_EXPECT(!allow::check(source));
+    // Inside a list, a whitespace-only slot is an allowed empty element.
+    if (source == " ") continue;
+    for (const auto& list : {
+             std::string(source) + ", GET, GET",
+             "GET, " + std::string(source) + ", GET",
+             "GET, GET, " + std::string(source)}) {
+      martianlabs::doba::tests::unit::test_helper::set_context(list);
+      DOBA_EXPECT(!allow::check(list));
+    }
   }
 }
 

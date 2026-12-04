@@ -201,6 +201,20 @@ DOBA_TEST("whitespace trimming preserves the referenced buffer") {
   DOBA_EXPECT_EQUAL(value, "value\t ");
   helpers::ows_rtrim(value);
   DOBA_EXPECT_EQUAL(value, "value");
+  std::string backing = " \tvalue\t ";
+  const std::string original = backing;
+  value = backing;
+  helpers::ows_trim(value);
+  DOBA_EXPECT_EQUAL(value, "value");
+  DOBA_EXPECT_EQUAL(value.data(), backing.data() + 2);
+  value = backing;
+  helpers::ows_ltrim(value);
+  DOBA_EXPECT_EQUAL(value, "value\t ");
+  DOBA_EXPECT_EQUAL(value.data(), backing.data() + 2);
+  helpers::ows_rtrim(value);
+  DOBA_EXPECT_EQUAL(value, "value");
+  DOBA_EXPECT_EQUAL(value.data(), backing.data() + 2);
+  DOBA_EXPECT_EQUAL(backing, original);
 }
 
 // +===========================================================================+
@@ -734,8 +748,9 @@ DOBA_TEST("case and query helpers preserve views") {
   DOBA_EXPECT(!helpers::iequals("a", "aa"));
   std::array<std::string_view, 4> keys;
   std::array<std::string_view, 4> values;
+  const std::string query = "a=1&&b&=empty&c=3=4&";
   const std::size_t count =
-      helpers::split_query_parameters("a=1&&b&=empty&c=3=4&", keys, values);
+      helpers::split_query_parameters(query, keys, values);
   DOBA_EXPECT_EQUAL(count, 4);
   DOBA_EXPECT_EQUAL(keys[0], "a");
   DOBA_EXPECT_EQUAL(values[0], "1");
@@ -745,6 +760,32 @@ DOBA_TEST("case and query helpers preserve views") {
   DOBA_EXPECT_EQUAL(values[2], "empty");
   DOBA_EXPECT_EQUAL(keys[3], "c");
   DOBA_EXPECT_EQUAL(values[3], "3=4");
+  DOBA_EXPECT_EQUAL(keys[0].data(), query.data());
+  DOBA_EXPECT_EQUAL(values[0].data(), query.data() + query.find("1"));
+  DOBA_EXPECT_EQUAL(keys[1].data(), query.data() + query.find("b"));
+  DOBA_EXPECT_EQUAL(values[2].data(), query.data() + query.find("empty"));
+  DOBA_EXPECT_EQUAL(keys[3].data(), query.data() + query.find("c"));
+  DOBA_EXPECT_EQUAL(values[3].data(), query.data() + query.find("3=4"));
+  keys.fill("guard-key");
+  values.fill("guard-value");
+  DOBA_EXPECT_EQUAL(helpers::split_query_parameters(
+                        query, std::span(keys).first(2),
+                        std::span(values).first(2)),
+                    2);
+  DOBA_EXPECT_EQUAL(keys[0], "a");
+  DOBA_EXPECT_EQUAL(values[0], "1");
+  DOBA_EXPECT_EQUAL(keys[1], "b");
+  DOBA_EXPECT(values[1].empty());
+  for (std::size_t i = 2; i < keys.size(); ++i) {
+    DOBA_EXPECT_EQUAL(keys[i], "guard-key");
+    DOBA_EXPECT_EQUAL(values[i], "guard-value");
+  }
+  const std::string encoded = "p=%2F+&raw=a+b";
+  DOBA_EXPECT_EQUAL(helpers::split_query_parameters(encoded, keys, values), 2);
+  DOBA_EXPECT_EQUAL(values[0], "%2F+");
+  DOBA_EXPECT_EQUAL(values[1], "a+b");
+  DOBA_EXPECT_EQUAL(values[0].data(), encoded.data() + encoded.find("%2F+"));
+  DOBA_EXPECT_EQUAL(values[1].data(), encoded.data() + encoded.find("a+b"));
   std::span<std::string_view> no_keys;
   std::span<std::string_view> no_values;
   DOBA_EXPECT_EQUAL(helpers::split_query_parameters("a=1", no_keys, no_values),
@@ -887,10 +928,15 @@ DOBA_TEST("absolute URI parsing preserves every component view") {
     DOBA_EXPECT_EQUAL(path, value.path);
     DOBA_EXPECT_EQUAL(query, value.query);
     DOBA_EXPECT_EQUAL(scheme, value.scheme);
+    DOBA_EXPECT_EQUAL(scheme.data(), source.data());
     DOBA_EXPECT_EQUAL(authority, value.authority);
     if (authority) {
       DOBA_EXPECT_EQUAL(host, value.host);
       DOBA_EXPECT_EQUAL(port, value.port);
+      if (!value.port.empty()) {
+        DOBA_EXPECT_EQUAL(port.data(),
+                          source.data() + source.find(':' + std::string(value.port)) + 1);
+      }
       DOBA_EXPECT_EQUAL(host.data(), source.data() + source.find(value.host));
       DOBA_EXPECT_EQUAL(type, value.host.front() == '['
                                   ? helpers::host_type::kIpLiteral

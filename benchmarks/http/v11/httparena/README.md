@@ -8,12 +8,37 @@
   </a>
 </h1>
 
-One driver, eleven HTTP/1.1 profiles: **baseline**, **pipelined**, **limited-conn**,
-**latency-10k**, **latency-1m**, **latency-500k-8cpu**, **async**, **json-comp**,
-**json-tls**, **8gbit** and **static-tls**.
+One driver, all ten scored HTTP/1.1 profiles, plus the **pipelined** and
+**static-tls** reference profiles. Plain HTTP listens on 8080; TLS listens on
+8081. The delay handler is a coroutine. The others use ordinary synchronous
+handlers.
 
-Plain HTTP listens on 8080; TLS listens on 8081. The delay handler is a coroutine.
-The others use ordinary synchronous handlers.
+The inventory was audited on **2026-11-27** against HttpArena revision
+[`ce84005090fa98eedb8f6cc03aebad6a295d4340`](https://github.com/MDA2AV/HttpArena/tree/ce84005090fa98eedb8f6cc03aebad6a295d4340).
+The source of truth is its [profile catalog](https://github.com/MDA2AV/HttpArena/blob/ce84005090fa98eedb8f6cc03aebad6a295d4340/scripts/gen_leaderboard_data.py)
+and [composite rules](https://github.com/MDA2AV/HttpArena/blob/ce84005090fa98eedb8f6cc03aebad6a295d4340/site/content/docs/scoring/composite-score.md):
+
+| Profile ID | HTTP/1.1 framework weight | Driver endpoint |
+| --- | --- | --- |
+| `baseline` | 1 | GET/POST `/baseline11` |
+| `limited-conn` | 1 | GET/POST `/baseline11` |
+| `async` | 1 | GET `/delay/:ms` |
+| `latency-10k` | 0.5 | GET `/baseline11` |
+| `latency-1m` | 0.5 | GET `/baseline11` |
+| `connections-1m` | 0.5 | GET `/baseline11`, HTTP |
+| `connections-1m-tls` | 0.5 | GET `/baseline11`, TLS 1.3 |
+| `json-comp` | 0.5 | GET `/json/:count`, HTTP |
+| `json-tls` | 0.5 | GET `/json/:count`, TLS |
+| `8gbit` | 1 | POST `/echo`, TLS |
+| `pipelined` | 0 (reference) | GET `/pipeline` |
+| `static-tls` | 0 (reference) | GET/HEAD `/static/*`, TLS |
+
+The ten scored profiles have a combined weight of seven. Database, HTTP/2,
+HTTP/3, gRPC and WebSocket profiles have separate rankings; they do not add
+points to the HTTP/1.1 composite. `connections-5m` is reference-only and
+allowlisted. The retired `latency-500k-8cpu` profile is no longer subscribed.
+Recheck the catalog and weights before submitting an updated entry: the local
+inventory test protects this audited set, not future upstream additions.
 
 <a name="routes-and-scope"></a>
 <h2>
@@ -27,12 +52,17 @@ The others use ordinary synchronous handlers.
 
 | Method | Route | Reply |
 | --- | --- | --- |
-| GET | `/baseline11?a=13&b=42` | The query sum: `55`. |
+| GET | `/baseline11?a=13&b=42` | The query sum: `55`. TCP and TLS. |
+| GET/HEAD | `/spec` | `spec ok`, with GET headers and no body for HEAD. |
+| OPTIONS | `/spec` | 200 with `Allow: GET, HEAD, POST, OPTIONS`; consumes any body. |
+| POST | `/spec` | Binary echo through the ordinary body reader. |
+| GET/POST | `/spec/headers` | Parsed request headers, preserving repeated fields. |
 | POST | `/baseline11?a=13&b=42` | Query sum plus the decoded integer body. |
 | GET | `/pipeline` | Plain text `ok`. |
 | GET | `/delay/:ms` | Wait that many milliseconds, then echo the value. |
-| GET | `/json/:count?m=...` | Copy N dataset objects, calculate totals, serialize JSON and negotiate gzip. TCP and TLS. |
-| POST | `/echo` (TLS) | Echo the decoded body through doba's reader. |
+| GET | `/json/:count?m=...` | Prepare N dataset views, calculate totals, serialize JSON and negotiate gzip. TCP and TLS. |
+| POST | `/echo` | Echo the decoded body through doba's reader. TCP and TLS. |
+| GET | `/` | Small text response for resilience's hold/read probes. |
 | GET/HEAD | `/static/*` (TLS) | Built-in file server, shared cache and precompressed files. |
 
 The baseline parses every request. Bad integers and overflowing sums return
@@ -45,15 +75,38 @@ can share a pipeline and still come out in order.
 See the upstream [implementation](https://http-arena.com/docs/test-profiles/h1/async/implementation/)
 and [validation](https://http-arena.com/docs/test-profiles/h1/async/validation/) notes.
 
-JSON loads the dataset once, but copies, totals, serialization and gzip happen
-per request. Other source fields stay intact. Compression honors
+JSON loads typed data once using Glaze. Each request prepares views of the first
+N objects, calculates totals and serializes every field afresh. Extra fields,
+including nested rating fields, remain parsed values and are serialized too.
+An existing `total` in the input is rejected as a reserved computed field;
+overflowing totals return 400. There is no 128-item cap.
+JSON/output buffers and the libdeflate compressor are reused per worker; no
+serialized or compressed responses are cached. `set_body` copies the finished
+bytes into the response before the scratch buffer can be reused. Compression honors
 Accept-Encoding and sends Vary: Accept-Encoding. Static files use the library's
 cache; the handler doesn't keep a second one.
 
 Workers are picked automatically from hardware concurrency, Linux CPU affinity
 and cgroup v1/v2 quotas, with at least one worker. Linux uses independent
 SO_REUSEPORT listeners, and each connection stays with its accepting worker.
-Memory and buffering policies keep doba's defaults.
+Both listeners set `max_connections` to **2,000,000** to admit the million-socket
+profiles with headroom for Linux's partitioned per-worker allowance. This is a
+finite admission limit, not a preallocation; the library default remains 65535.
+Memory and buffering policies otherwise keep doba's defaults.
+
+For `connections-1m` and `connections-1m-tls`, the harness holds one million
+connections across loopback addresses `127.0.0.1` through `127.0.0.32`, offering
+250,000 requests/s (one request per connection every four seconds). Both
+listeners bind to `0.0.0.0`, and HTTPS uses the same baseline handler as HTTP.
+TLS 1.3 is supported without changing the library's TLS policy. Neither listener
+has an inactivity timeout that would close the held connections between requests.
+
+These profiles cap the server container at **96 GiB**, set its file-descriptor
+limit, and prepare the host through the upstream harness. CPU, peak memory, p50
+and p99 all affect their scores. The client and kernel need additional host RAM.
+Passing request validation does not establish one-million-connection capacity
+or memory use; qualify both profiles on a suitably sized Linux host before
+claiming load results. See the upstream [held-connection specification](https://github.com/MDA2AV/HttpArena/blob/ce84005090fa98eedb8f6cc03aebad6a295d4340/site/content/docs/test-profiles/h1/connections/implementation.md).
 
 | Optional override | Default |
 | --- | --- |
@@ -76,11 +129,17 @@ missing inputs fail startup.
   </a>
 </h2>
 
-You'll need C++20, CMake 3.20+, Ninja, OpenSSL 3, zlib and RapidJSON.
+The full adapter needs C++23 (tested with GCC 13), CMake 3.20+, Ninja and
+OpenSSL 3. TCP-only builds retain C++20. Glaze 9.1.0 and libdeflate 1.27 are
+downloaded as commit-pinned, SHA-256-verified archives during full configuration.
+Glaze is consumed as headers without running its CMake 3.31 project;
+libdeflate is linked statically. These dependencies are private to the adapter.
 From the repo root, in a Unix shell:
 
 ```sh
-cmake -S benchmarks/http/v11/httparena -B out/httparena -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake -S benchmarks/http/v11/httparena -B out/httparena -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+  -DDOBA_HTTPARENA_NATIVE=ON -DDOBA_HTTPARENA_GZIP_LEVEL=1
 cmake --build out/httparena --parallel
 ./out/httparena/doba_httparena_http_v11
 ```
@@ -89,24 +148,130 @@ Standalone builds default to `DOBA_HTTPARENA_FULL=ON`. Root test builds
 default to TCP-only so ordinary CI doesn't need benchmark JSON/TLS dependencies.
 Set that flag to ON there to check the full adapter too.
 
-`doba_httparena_tests` checks real replies, arithmetic errors, fragmented and
-chunked bodies, sixteen-response pipelines, zero/different overlapping delays
-and mixed reply order. Linux also checks workers under restricted affinity.
+Release adds `-O3 -DNDEBUG` for GCC/Clang (`/O2 /DNDEBUG` with MSVC).
+`DOBA_HTTPARENA_NATIVE=ON` adds `-march=native` to both the driver and
+libdeflate: build and run on the same CPU class. It defaults to OFF in CMake
+and ON in Docker, matching HttpArena's practice of building on the measured host.
+`DOBA_HTTPARENA_IPO=ON` enables Release LTO/IPO for both targets after checking
+C and C++ toolchain support; it defaults to OFF pending measured comparisons.
+Native CPU selection is supported with GCC/Clang; MSVC builds use it OFF.
+
+`DOBA_HTTPARENA_GZIP_LEVEL` accepts 1 through 12 and defaults to 1, the fastest
+candidate from the isolated study. It is not a claim of the best leaderboard
+score. Compare levels 1, 2, 3, 4 and 6 on Scaleway using the actual `json-comp`
+mix (25/40/50 objects) and both connection counts (4096/16384). Select by
+upstream compression-adjusted RPS, which penalizes response size quadratically,
+then repeat the full campaign. `json-tls` uses seven count/multiplier pairs
+without Accept-Encoding and therefore does not compress.
+
+The Dockerfile exposes the same three options as build arguments. Its runtime
+image includes `build-info-Release.txt` and `compile_commands.json` under
+`/usr/local/share/doba-httparena/`, plus the dependency licenses. Configuration
+records compiler/version/options; startup records library versions and gzip level.
+For offline configuration, populate `FETCHCONTENT_SOURCE_DIR_HTTPARENA_GLAZE`
+and `FETCHCONTENT_SOURCE_DIR_HTTPARENA_LIBDEFLATE` with those exact revisions.
+
+`doba_httparena_tests` checks the scored-profile inventory, real replies,
+arithmetic errors, fragmented and chunked bodies, sixteen-response pipelines,
+zero/different overlapping delays and mixed reply order. It also checks baseline
+requests on multiple loopback addresses and reuse after five idle seconds. The
+full build verifies HTTPS with TLS 1.3, randomized sums and overflow recovery.
+It also verifies JSON and gzip over HTTP/HTTPS, all source fields and extensions,
+empty datasets, counts above 128, mixed pipelines, encoding negotiation, total
+overflow, buffer reuse and concurrent clients using an independent JSON parser.
+Linux also checks workers under restricted affinity.
 These are correctness checks. Use HttpArena's runner and `validate.sh` for
 its full validation and timed workloads.
 
-For Docker, put the data and certificates under `./data` and `./certs`:
+When preparing an upstream submission, copy the driver, CMake file, Dockerfile
+and metadata into `frameworks/doba` of the audited HttpArena checkout and run:
 
 ```sh
-docker build --build-arg DOBA_REF=v0.1.0 --tag doba-httparena-http-v11 benchmarks/http/v11/httparena
+bash scripts/validate.sh doba
+```
+
+That validation includes HTTP probes on `127.0.0.2` and `127.0.0.160`, plus
+TLS 1.3 probes on `127.0.0.2` and `127.0.0.32`. The separately scheduled load
+runs must retain the full fleet and record errors, achieved rate and memory.
+
+The entry also opts into HTTP/1.1 protocol compliance (`"spec": ["h1"]`)
+and resilience (`"resilience": true`). These publish separate quality results;
+neither changes the throughput composite. `/spec` uses the same HTTP policies,
+parser, router and body APIs as the measured routes. No special-case parsing or
+validation is installed for the probe. HTTP/1.1 compliance runs on port 8080;
+upstream does not require `/spec` on the HTTPS listener at 8081.
+
+After building the image, run the official quality suites in the HttpArena
+checkout:
+
+```sh
+SPEC_SKIP_BUILD=1 bash scripts/spec.sh doba
+RES_SKIP_BUILD=1 bash scripts/resilience.sh doba
+```
+
+The resilience runner creates a fresh resource-limited container for each
+attack. Use an isolated host with no other workloads. A smaller local smoke run
+can set `RES_MEM`, `RES_DURATION`, `RES_CONNS`, `RES_DECOMP_CONNS` and
+`RES_TLS_CONNS`, but its results are not comparable to the official host.
+The runner must see the Docker host's cgroups to record peak memory and CPU;
+a Docker Desktop client running in another WSL distribution may not see them.
+Check the memory-source diagnostics and measured memory before interpreting a
+report. No-endpoint, skipped and runner errors are not successful tests.
+
+This driver does not expose a `/parse` endpoint for application-level JSON,
+form, multipart or request-decompression attacks. Those attacks are reported
+as `no-endpoint`, not passed; incoming body parsing is not a feature provided
+by this benchmark adapter. HTTP framing and body-limit attacks use the real
+plaintext `/echo` handler. HTTP/2 and WebSocket attacks do not apply to this
+HTTP/1.1-only entry. See upstream [compliance](https://github.com/MDA2AV/HttpArena/blob/ce84005090fa98eedb8f6cc03aebad6a295d4340/site/content/docs/test-profiles/compliance/implementation.md)
+and [resilience](https://github.com/MDA2AV/HttpArena/blob/ce84005090fa98eedb8f6cc03aebad6a295d4340/site/content/docs/test-profiles/resilience/running.md)
+for the contracts and result interpretation.
+
+Local qualification on **2026-11-28**, with the updated driver built against
+`v0.1.0` and the pinned HttpArena revision above: `validate.sh` passed **85/85**
+checks. The official Spec runner, using Http11Probe `d50d818`, reported
+**156/159** scored checks passed, with 11 warnings. Its remaining findings were:
+
+| Probe ID | Observed behavior |
+| --- | --- |
+| `COMP-HOST-EMPTY-VALUE` | Empty Host accepted with 200. |
+| `COMP-HTTP10-DEFAULT-CLOSE` | HTTP/1.0 rejected with 400 and connection closed. |
+| `MAL-LONG-METHOD` | A 100 KB method rejected with 431 and connection closed. |
+
+These results describe existing parser behavior, not missing `/spec` handlers.
+The latter two match the library's HTTP/1.1-only and request-head-budget
+contracts. Resolving or disputing a probe finding needs a separate protocol
+review; the driver does not bypass the parser or change its limits to improve
+the Spec percentage. Local results are not published HttpArena results.
+
+The same local qualification ran all 29 resilience attacks selected for this
+HTTP/1.1 + TLS entry: **23/23 applicable attacks survived**, with **six
+`no-endpoint` results** for the `/parse` attacks listed above. No measured
+attack crashed, hung or OOM-killed the server. This was a reduced smoke run:
+1 GiB server cap, CPUs 0-1 for the server and 2-7 for the client, up to 8 seconds
+per attack, 256 held connections and 32 parser/TLS clients. Payload counts were
+also reduced. It is not evidence for the official host's default attack sizes
+or for the million-connection profiles.
+
+On Docker Desktop the local runner adapted only its metric readers to read
+`memory.current`, `memory.peak` and `cpu.stat` via `docker exec` inside the
+test container's cgroup namespace; the attack implementations and verdict
+classifier were unchanged. The highest recorded server peak was 138 MiB under
+`pipelining-flood`. That value applies only to this smoke configuration.
+
+For Docker, put the data and certificates under `./data` and `./certs` and set
+`DOBA_REF` to a published tag or commit containing middleware support:
+
+```sh
+docker build --build-arg DOBA_REF="$DOBA_REF" --tag doba-httparena-http-v11 benchmarks/http/v11/httparena
 docker run --rm --publish 8080:8080 --publish 8081:8081 \
   --mount type=bind,src="$PWD/data",dst=/data,readonly \
   --mount type=bind,src="$PWD/certs",dst=/certs,readonly doba-httparena-http-v11
 ```
 
-Docker fetches `v0.1.0` from GitHub by default. The tag must exist before
-building the image. Use `--build-arg DOBA_REF=<tag-or-commit>` to try another
-published revision. Local library edits need the local build above.
+Docker requires an explicit `DOBA_REF` and fetches it from GitHub. The reference
+must exist before building the image. Local library edits need the local build
+above; `v0.1.0` does not include the middleware API required by this adapter.
 
 For a published benchmark, take the adapter files from the same tag as the
 library: Docker copies `main.cpp` and `CMakeLists.txt` from your build context.
@@ -161,3 +326,29 @@ The saved pre-async `original` build uses the same compiler and Release flags.
 
 The older transport-rewrite runs in `out/transport-linux/minimal/` are a
 separate comparison. Keep their numbers separate too.
+
+<a name="middleware-completeness"></a>
+<h2>
+  <a href="../../../../resources/benchmarks/http/v11/httparena/h2-middleware-completeness.svg#gh-light-mode-only">
+    <img src="../../../../resources/benchmarks/http/v11/httparena/h2-middleware-completeness.svg" alt="Middleware completeness">
+  </a>
+  <a href="../../../../resources/benchmarks/http/v11/httparena/h2-middleware-completeness-dark.svg#gh-dark-mode-only">
+    <img src="../../../../resources/benchmarks/http/v11/httparena/h2-middleware-completeness-dark.svg" alt="Middleware completeness">
+  </a>
+</h2>
+
+This adapter uses doba's HTTP server and router, which expose statically composed
+global and route middleware. Its metadata declares all four completeness axes.
+No artificial middleware is installed in measured handlers: HttpArena assesses
+this axis from the available API. See the
+[middleware reference](../../../../docs/content/reference/protocol/http/common/middleware_chain.md).
+The declaration remains subject to upstream review.
+
+Set `DOBA_REF` to the published tag or immutable commit containing middleware
+before building the Docker image. There is no default reference. The adapter
+rejects include trees without the middleware header: `v0.1.0` cannot substantiate
+the new completeness declaration. Publish the matching library revision before
+submitting this adapter upstream.
+Before that submission, pin the Dockerfile's default `DOBA_REF` to the published
+immutable revision and verify a build without arguments; HttpArena does not pass
+a doba-specific ref. The current explicit-ref requirement is a development guard.

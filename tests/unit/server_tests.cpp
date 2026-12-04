@@ -328,15 +328,33 @@ DOBA_TEST("server reports deferred transport construction failure") {
 // | [>] server retains move-only engine factory                 ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("server retains move-only engine factory") {
-  observation observed;
-  auto create_engine = [owner = std::make_unique<int>(1)]() {
-    return line_engine{};
+  struct owner_state {
+    int& released;
+    ~owner_state() { ++released; }
   };
-  martianlabs::doba::server<
-      line_engine, memory_transport<line_engine, decltype(create_engine)>>
-      value(&observed, std::move(create_engine));
-  DOBA_EXPECT_EQUAL(observed.constructions, 0);
-  value.start();
-  DOBA_EXPECT_EQUAL(observed.constructions, 1);
-  value.stop();
+  observation observed;
+  int invoked = 0, released = 0;
+  {
+    auto create_engine = [owner = std::make_unique<owner_state>(released), &invoked]() {
+      if (!owner) throw std::runtime_error("Factory lost its owner");
+      ++invoked;
+      return line_engine{};
+    };
+    martianlabs::doba::server<
+        line_engine, memory_transport<line_engine, decltype(create_engine)>>
+        value(&observed, std::move(create_engine));
+    DOBA_EXPECT_EQUAL(observed.constructions, 0);
+    value.start();
+    DOBA_EXPECT_EQUAL(observed.constructions, 1);
+    DOBA_EXPECT_EQUAL(invoked, 1);
+    DOBA_EXPECT_EQUAL(released, 0);
+    DOBA_EXPECT_EQUAL(observed.output, "echo: line\n");
+    value.stop();
+    value.start();
+    DOBA_EXPECT_EQUAL(invoked, 2);
+    DOBA_EXPECT_EQUAL(released, 0);
+    DOBA_EXPECT_EQUAL(observed.output, "echo: line\necho: line\n");
+    value.stop();
+  }
+  DOBA_EXPECT_EQUAL(released, 1);
 }

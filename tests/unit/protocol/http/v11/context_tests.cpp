@@ -44,9 +44,13 @@ DOBA_TEST("default context has no request derived signals") {
   DOBA_EXPECT(!value.multiple_host);
   DOBA_EXPECT(value.host.host.empty());
   DOBA_EXPECT(value.host.port.empty());
+  DOBA_EXPECT(value.host.scheme.empty());
   DOBA_EXPECT_EQUAL(value.host.type, helpers::host_type::kUnknown);
   DOBA_EXPECT(!value.has_target_authority);
   DOBA_EXPECT(value.target_authority.host.empty());
+  DOBA_EXPECT(value.target_authority.port.empty());
+  DOBA_EXPECT(value.target_authority.scheme.empty());
+  DOBA_EXPECT_EQUAL(value.target_authority.type, helpers::host_type::kUnknown);
   DOBA_EXPECT_EQUAL(value.forwarding_hops, 0);
   DOBA_EXPECT_EQUAL(value.rejection_reason, rejection_reason::kNone);
   DOBA_EXPECT(value.connection.persistent);

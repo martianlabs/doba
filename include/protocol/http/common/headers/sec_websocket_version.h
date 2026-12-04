@@ -91,14 +91,15 @@ namespace martianlabs::doba::protocol::http::headers {
 // |                                                                           |
 // | Sender syntax:                                                            |
 // |                                                                           |
-// |   #version = [ version *( OWS "," OWS version ) ]                         |
+// |   1#version = version *( OWS "," OWS version )                            |
 // |                                                                           |
 // | Recipient syntax:                                                         |
 // |                                                                           |
-// |   #version = [ version ] *( OWS "," OWS [ version ] )                     |
+// |   1#version = [ version ] *( OWS "," OWS [ version ] )                    |
 // |                                                                           |
 // | Senders MUST NOT generate empty list elements. Recipients MUST parse and  |
 // | ignore a reasonable number of empty list elements.                        |
+// | At least one non-empty version is required after ignoring empty slots.   |
 // +---------------------------------------------------------------------------+
 // | IMPORTANT: field-value is supposed to be normalized (no OWS around value).|
 // +---------------------------------------------------------------------------+
@@ -109,7 +110,14 @@ class sec_websocket_version {
   // | [>] check                                                    ( public ) |
   // +-------------------------------------------------------------------------+
   static constexpr bool check(std::string_view sv) {
-    return helpers::for_each_list_element(sv, consume_version);
+    bool at_least_one_version = false;
+    const bool result = helpers::for_each_list_element(
+        sv, [&at_least_one_version](std::string_view element) {
+          if (!consume_version(element)) return false;
+          at_least_one_version = true;
+          return true;
+        });
+    return result && at_least_one_version;
   }
 
  private:
