@@ -49,6 +49,9 @@ using namespace martianlabs::doba::transport::detail;
 using namespace std::chrono_literals;
 }  // namespace
 
+// +===========================================================================+
+// | [>] operating policies have finite agreed defaults          ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("operating policies have finite agreed defaults") {
   tcp_policies p;
   DOBA_EXPECT_EQUAL(p.max_connections, 65535);
@@ -61,6 +64,9 @@ DOBA_TEST("operating policies have finite agreed defaults") {
   tcp<decltype(factory()), decltype(factory)> unlimited(p, factory);
 }
 
+// +===========================================================================+
+// | [>] connection reservations move release and unwind         ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("connection reservations move release and unwind exactly once") {
   auto budget = std::make_shared<connection_budget>(2);
   {
@@ -94,6 +100,9 @@ DOBA_TEST("connection reservations move release and unwind exactly once") {
   DOBA_EXPECT_EQUAL(unlimited->used.load(), 0);
 }
 
+// +===========================================================================+
+// | [>] connection admission never exceeds a concurrent global  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("connection admission never exceeds a concurrent global maximum") {
   auto budget = std::make_shared<connection_budget>(3);
   // Calibrate acceptance and saturation before stressing concurrent turnover.
@@ -129,6 +138,9 @@ DOBA_TEST("connection admission never exceeds a concurrent global maximum") {
   DOBA_EXPECT_EQUAL(budget->used.load(), 0);
 }
 
+// +===========================================================================+
+// | [>] source blocks use the send capacity after their prefix  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("source blocks use the send capacity after their prefix drains") {
   const std::string bytes = "abcdefgh";
   send_state output(8);
@@ -149,6 +161,9 @@ DOBA_TEST("source blocks use the send capacity after their prefix drains") {
   DOBA_EXPECT(output.push("12345678", {}, nullptr));
 }
 
+// +===========================================================================+
+// | [>] one terminal source retains ownership until its last    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("one terminal source retains ownership until its last send drains") {
   auto owner = std::make_shared<const std::string>("abcdef");
   auto source = [&] {
@@ -172,6 +187,9 @@ DOBA_TEST("one terminal source retains ownership until its last send drains") {
   DOBA_EXPECT_EQUAL(owner.use_count(), 1);
 }
 
+// +===========================================================================+
+// | [>] partial sends retain the active batch in the hard send  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("partial sends retain the active batch in the hard send limit") {
   send_state output(8);
   DOBA_EXPECT(output.push("12345678", {}, nullptr));

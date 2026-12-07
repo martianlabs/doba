@@ -35,6 +35,9 @@ using protocol::http::v11::request;
 using protocol::http::v11::response;
 
 // docs:begin header-middleware
+// +===========================================================================+
+// | [>] response_header                                            ( struct ) |
+// +---------------------------------------------------------------------------+
 struct response_header {
   std::string value;
   template <typename Next>
@@ -44,6 +47,9 @@ struct response_header {
   }
 };
 // docs:end header-middleware
+// +===========================================================================+
+// | [>] response_header_async                                      ( struct ) |
+// +---------------------------------------------------------------------------+
 struct response_header_async {
   std::string value;
   template <typename Next>
@@ -53,6 +59,9 @@ struct response_header_async {
   }
 };
 
+// +===========================================================================+
+// | [>] run                                                      ( function ) |
+// +---------------------------------------------------------------------------+
 template <typename Middleware>
 void run(unsigned port, Middleware middleware) {
   using chain = middleware_chain<Middleware>;
@@ -85,6 +94,9 @@ void run(unsigned port, Middleware middleware) {
   app.stop();
 }
 
+// +===========================================================================+
+// | [>] main                                                  ( entry-point ) |
+// +---------------------------------------------------------------------------+
 int main(int argc, char** argv) {
   unsigned port = 8080;
   if (argc > 3) return 1;

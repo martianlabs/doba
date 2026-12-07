@@ -420,6 +420,9 @@ class static_file_server {
   // +-------------------------------------------------------------------------+
   void serve_file(const request& req, response& result, std::string relative,
                   std::string_view url_path) const {
+    // +=======================================================================+
+    // | [>] variant                                                ( struct ) |
+    // +-----------------------------------------------------------------------+
     struct variant {
       std::string_view suffix, coding;
       int q;

@@ -144,10 +144,9 @@ DOBA_TEST("check rejects quoted directive boundaries") {
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
     DOBA_EXPECT(!cache_control::check(source));
-    for (const auto& list : {
-             std::string(source) + ", no-cache, no-cache",
-             "no-cache, " + std::string(source) + ", no-cache",
-             "no-cache, no-cache, " + std::string(source)}) {
+    for (const auto& list : {std::string(source) + ", no-cache, no-cache",
+                             "no-cache, " + std::string(source) + ", no-cache",
+                             "no-cache, no-cache, " + std::string(source)}) {
       martianlabs::doba::tests::unit::test_helper::set_context(list);
       DOBA_EXPECT(!cache_control::check(list));
     }

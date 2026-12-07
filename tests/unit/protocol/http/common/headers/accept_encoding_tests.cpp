@@ -127,10 +127,9 @@ DOBA_TEST("check rejects weight boundaries") {
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
     DOBA_EXPECT(!accept_encoding::check(source));
-    for (const auto& list : {
-             std::string(source) + ", gzip, gzip",
-             "gzip, " + std::string(source) + ", gzip",
-             "gzip, gzip, " + std::string(source)}) {
+    for (const auto& list : {std::string(source) + ", gzip, gzip",
+                             "gzip, " + std::string(source) + ", gzip",
+                             "gzip, gzip, " + std::string(source)}) {
       martianlabs::doba::tests::unit::test_helper::set_context(list);
       DOBA_EXPECT(!accept_encoding::check(list));
     }

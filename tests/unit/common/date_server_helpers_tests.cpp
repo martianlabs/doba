@@ -36,6 +36,9 @@ using martianlabs::doba::common::detail::gm_time;
 // | [>] utc conversion preserves calendar boundaries            ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("utc conversion preserves calendar boundaries") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     time_t timestamp;
     int year;
@@ -76,7 +79,8 @@ DOBA_TEST("utc conversion preserves calendar boundaries") {
 // +---------------------------------------------------------------------------+
 DOBA_TEST("utc conversion overwrites a reused calendar") {
   struct tm output{};
-  for (const time_t timestamp : {time_t{951782400}, time_t{0}, time_t{951782400}}) {
+  for (const time_t timestamp :
+       {time_t{951782400}, time_t{0}, time_t{951782400}}) {
     DOBA_EXPECT(gm_time(&output, &timestamp));
     const bool leap_day = timestamp != 0;
     DOBA_EXPECT_EQUAL(output.tm_year, leap_day ? 100 : 70);

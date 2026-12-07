@@ -72,11 +72,17 @@ class peer {
   // | [>] initialize                                              ( private ) |
   // +-------------------------------------------------------------------------+
   static void initialize() {
+    // +=======================================================================+
+    // | [>] winsock                                                ( struct ) |
+    // +-----------------------------------------------------------------------+
     struct winsock {
       winsock() {
         WSADATA data{};
         require(WSAStartup(MAKEWORD(2, 2), &data) == 0, "WSAStartup failed");
       }
+      // +=====================================================================+
+      // | [>] winsock                                              ( public ) |
+      // +---------------------------------------------------------------------+
       ~winsock() { WSACleanup(); }
     };
     static winsock environment;
@@ -237,9 +243,11 @@ class peer {
 #endif
       if (count < 0) {
 #ifdef _WIN32
-        throw std::system_error(WSAGetLastError(), std::system_category(), "Peer socket send");
+        throw std::system_error(WSAGetLastError(), std::system_category(),
+                                "Peer socket send");
 #else
-        throw std::system_error(errno, std::system_category(), "Peer socket send");
+        throw std::system_error(errno, std::system_category(),
+                                "Peer socket send");
 #endif
       }
       require(count > 0, "Peer socket send made no progress");
@@ -261,9 +269,11 @@ class peer {
 #endif
     if (count < 0) {
 #ifdef _WIN32
-      throw std::system_error(WSAGetLastError(), std::system_category(), "Peer socket receive");
+      throw std::system_error(WSAGetLastError(), std::system_category(),
+                              "Peer socket receive");
 #else
-      throw std::system_error(errno, std::system_category(), "Peer socket receive");
+      throw std::system_error(errno, std::system_category(),
+                              "Peer socket receive");
 #endif
     }
     data.resize(static_cast<size_t>(count));
@@ -336,12 +346,15 @@ class peer {
     return size ? std::string(reinterpret_cast<const char*>(data), size) : "";
   }
   // +=========================================================================+
-  // | [>] shutdown_tls                                             ( public ) |
+  // | [>] verification_result                                      ( public ) |
   // +-------------------------------------------------------------------------+
   long verification_result() const {
     require(ssl_ != nullptr, "TLS verification requested before setup");
     return SSL_get_verify_result(ssl_);
   }
+  // +=========================================================================+
+  // | [>] shutdown_tls                                             ( public ) |
+  // +-------------------------------------------------------------------------+
   void shutdown_tls() {
     auto deadline = clock::now() + 10s;
     for (;;) {

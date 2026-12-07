@@ -44,6 +44,9 @@ using martianlabs::doba::tests::unit::router_empty_request;
 using martianlabs::doba::tests::unit::router_empty_response;
 }  // namespace
 
+// +===========================================================================+
+// | [>] asynchronous static alias accepts a coroutine           ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("asynchronous static alias accepts a coroutine") {
   static_assert(
       std::same_as<router_handler_static_async<router_empty_request,

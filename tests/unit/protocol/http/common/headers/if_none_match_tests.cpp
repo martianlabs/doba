@@ -121,10 +121,8 @@ DOBA_TEST("check applies the entity tag byte grammar") {
 // +---------------------------------------------------------------------------+
 DOBA_TEST("check accepts tag list boundaries") {
   constexpr std::string_view cases[] = {
-      "\"\", W/\"\", \"a,b\", W/\"c;d\"",
-      ",,\"a\",,W/\"b\",",
-      "\"\\\", W/\"\\\", \"a\\,b\"",
-      "\"a\" \t,\t W/\"\\\",,",
+      "\"\", W/\"\", \"a,b\", W/\"c;d\"",   ",,\"a\",,W/\"b\",",
+      "\"\\\", W/\"\\\", \"a\\,b\"",        "\"a\" \t,\t W/\"\\\",,",
       "\"first\", W/\"second\", \"third\"",
   };
   for (const auto source : cases) {
@@ -146,10 +144,10 @@ DOBA_TEST("check rejects tag list boundaries") {
     DOBA_EXPECT(!if_none_match::check(source));
   }
   for (const auto invalid : {"*", "not-a-tag", "W/ \"bad\"", "\"bad\"junk"}) {
-    for (const auto& list : {
-             std::string(invalid) + ", \"second\", W/\"third\"",
-             "\"first\", " + std::string(invalid) + ", W/\"third\"",
-             "\"first\", W/\"second\", " + std::string(invalid)}) {
+    for (const auto& list :
+         {std::string(invalid) + ", \"second\", W/\"third\"",
+          "\"first\", " + std::string(invalid) + ", W/\"third\"",
+          "\"first\", W/\"second\", " + std::string(invalid)}) {
       martianlabs::doba::tests::unit::test_helper::set_context(list);
       DOBA_EXPECT(!if_none_match::check(list));
     }

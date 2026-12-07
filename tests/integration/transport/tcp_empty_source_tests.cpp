@@ -209,15 +209,27 @@ DOBA_TEST("TCP empty sends preserve prefix source and connection progress") {
 DOBA_TEST("TCP empty sends preserve an empty terminal reader") {
   exercise(output_case::kEmptySource);
 }
+// +===========================================================================+
+// | [>] TCP close drains a source after empty sends             ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("TCP close drains a source after empty sends") {
   exercise(output_case::kCloseSource);
 }
+// +===========================================================================+
+// | [>] TCP close drains an empty source after empty sends      ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("TCP close drains an empty source after empty sends") {
   exercise(output_case::kCloseEmptySource);
 }
+// +===========================================================================+
+// | [>] TCP empty sends do not permit later inline output       ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("TCP empty sends do not permit later inline output") {
   exercise(output_case::kLaterBytes);
 }
+// +===========================================================================+
+// | [>] TCP empty sends do not permit a second reader           ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("TCP empty sends do not permit a second reader") {
   exercise(output_case::kSecondReader);
 }

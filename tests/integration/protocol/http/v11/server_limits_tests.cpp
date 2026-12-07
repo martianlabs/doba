@@ -133,23 +133,21 @@ DOBA_TEST("HTTP/1.1 preserves every query parameter at supported boundaries") {
   http_server<> http_server({.receive_buffer_capacity = receive_capacity,
                              .ip = "127.0.0.1",
                              .port = std::to_string(port)});
-  http_server.add_route("GET", "/query",
-                        [&calls](const request& req, response& res) {
-                          calls.fetch_add(1);
-                          res.ok_200();
-                          std::string observed;
-                          for (std::size_t i = 0;
-                               i < req.get_query_parameters_length(); ++i) {
-                            const std::string name = "p" + std::to_string(i);
-                            const auto field = req.get_query_parameter(name);
-                            if (!field)
-                              throw std::runtime_error("Missing query field");
-                            observed += std::string(field->first) + "=" +
-                                        std::string(field->second) + "\n";
-                          }
-                          res.set_body(observed);
-                          return;
-                        });
+  http_server.add_route(
+      "GET", "/query", [&calls](const request& req, response& res) {
+        calls.fetch_add(1);
+        res.ok_200();
+        std::string observed;
+        for (std::size_t i = 0; i < req.get_query_parameters_length(); ++i) {
+          const std::string name = "p" + std::to_string(i);
+          const auto field = req.get_query_parameter(name);
+          if (!field) throw std::runtime_error("Missing query field");
+          observed += std::string(field->first) + "=" +
+                      std::string(field->second) + "\n";
+        }
+        res.set_body(observed);
+        return;
+      });
   http_server.start();
   for (const std::size_t count :
        {max_query_parameters - 1, max_query_parameters,
@@ -159,8 +157,8 @@ DOBA_TEST("HTTP/1.1 preserves every query parameter at supported boundaries") {
       std::string expected;
       for (std::size_t index = 0; index < count; index++) {
         if (index != 0) wire += empty_pairs ? "&&" : "&";
-        const std::string pair = "p" + std::to_string(index) + "=v" +
-                                 std::to_string(index);
+        const std::string pair =
+            "p" + std::to_string(index) + "=v" + std::to_string(index);
         wire += pair;
         expected += pair + "\n";
       }
@@ -202,10 +200,11 @@ DOBA_TEST("HTTP/1.1 enforces chunk extension and trailer wire limits") {
   http_server<> http_server({.receive_buffer_capacity = receive_capacity,
                              .ip = "127.0.0.1",
                              .port = std::to_string(port)});
-  http_server.add_route("POST", "/body", [&calls](const request& req, response& res) {
-    calls.fetch_add(1);
-    echo_body(req, res);
-  });
+  http_server.add_route("POST", "/body",
+                        [&calls](const request& req, response& res) {
+                          calls.fetch_add(1);
+                          echo_body(req, res);
+                        });
   http_server.start();
   for (const bool extension : {true, false}) {
     const std::size_t limit =

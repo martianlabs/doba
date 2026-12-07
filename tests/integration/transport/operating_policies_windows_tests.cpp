@@ -97,6 +97,9 @@ struct plain_peer {
   auto receive(std::size_t size) { return socket.receive(size); }
 };
 
+// +===========================================================================+
+// | [>] reply                                                    ( function ) |
+// +---------------------------------------------------------------------------+
 template <class Peer>
 bool reply(Peer& peer, std::string_view expected) {
   const auto response = receive_http_response(peer.socket);
@@ -104,10 +107,16 @@ bool reply(Peer& peer, std::string_view expected) {
          response->body == expected &&
          response->header("Content-Length") == std::to_string(expected.size());
 }
+// +===========================================================================+
+// | [>] closed                                                   ( function ) |
+// +---------------------------------------------------------------------------+
 bool closed(tcpip_client& client) {
   return client.wait_for_close(3s) || client.connection_reset();
 }
 
+// +===========================================================================+
+// | [>] factory_failure                                          ( function ) |
+// +---------------------------------------------------------------------------+
 template <template <class, class> class Transport, class Peer, class Policies>
 void factory_failure(Policies p) {
   tcpip_client failed;
@@ -137,6 +146,9 @@ void factory_failure(Policies p) {
   DOBA_EXPECT_EQUAL(disconnected.load(), 1);
 }
 
+// +===========================================================================+
+// | [>] admission                                                ( function ) |
+// +---------------------------------------------------------------------------+
 template <class Server, class Peer, class Policies>
 void admission(Policies p) {
   tcpip_client probe;
@@ -166,7 +178,8 @@ void admission(Policies p) {
   for (int i = 0; i < 8; ++i) {
     burst.emplace_back([&] {
       tcpip_client client;
-      if ((client.connect(port) && closed(client)) || client.connection_reset()) {
+      if ((client.connect(port) && closed(client)) ||
+          client.connection_reset()) {
         ++rejected;
       }
       client.abort();
@@ -195,8 +208,8 @@ void admission(Policies p) {
   two.socket.close();
   bool recovered = false;
   const auto deadline = std::chrono::steady_clock::now() + 3s;
-  for (unsigned attempt = 0;
-       attempt < 30 && !recovered && std::chrono::steady_clock::now() < deadline;
+  for (unsigned attempt = 0; attempt < 30 && !recovered &&
+                             std::chrono::steady_clock::now() < deadline;
        ++attempt) {
     Peer next;
     recovered = next.connect(port) && next.send(get) && reply(next, "ok");
@@ -217,9 +230,15 @@ void admission(Policies p) {
 
 }  // namespace
 
+// +===========================================================================+
+// | [>] TCP policies enforce global admission and recover on    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("TCP policies enforce global admission and recover on restart") {
   admission<http_server<>, plain_peer>(transport::tcp_policies{});
 }
+// +===========================================================================+
+// | [>] TCP admission releases its reservation on engine        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("TCP admission releases its reservation on engine factory failure") {
   factory_failure<transport::tcp, plain_peer>(transport::tcp_policies{});
 }

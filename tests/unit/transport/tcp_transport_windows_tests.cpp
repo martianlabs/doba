@@ -47,7 +47,9 @@ DOBA_TEST("tcp transport rejects overflowing Windows worker counts") {
   auto factory = [] { return policy_engine{}; };
   tr::tcp_policies configuration;
   configuration.worker_count = 1;
-  { tr::tcp<policy_engine, decltype(factory)> valid(configuration, factory); }
+  {
+    tr::tcp<policy_engine, decltype(factory)> valid(configuration, factory);
+  }
   configuration.worker_count = std::numeric_limits<std::size_t>::max();
   bool rejected = false;
   try {

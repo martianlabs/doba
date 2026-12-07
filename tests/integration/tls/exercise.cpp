@@ -52,20 +52,23 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
         require(transport_close && (error.code().value() == WSAECONNRESET ||
                                     error.code().value() == WSAECONNABORTED),
-                "Expected peer reset during handshake: " + std::string(error.what()));
+                "Expected peer reset during handshake: " +
+                    std::string(error.what()));
 #else
         require(transport_close && (error.code().value() == ECONNRESET ||
                                     error.code().value() == ECONNABORTED ||
                                     error.code().value() == EPIPE),
-                "Expected peer reset during handshake: " + std::string(error.what()));
+                "Expected peer reset during handshake: " +
+                    std::string(error.what()));
 #endif
         failed = true;
       } catch (const std::exception& error) {
         const std::string_view message(error.what());
-        require(message.starts_with("TLS handshake rejected:") ||
-                    (transport_close && message == "EOF during TLS handshake") ||
-                    message == "TLS certificate verification failed",
-                "Expected a TLS handshake rejection, not setup/connection failure");
+        require(
+            message.starts_with("TLS handshake rejected:") ||
+                (transport_close && message == "EOF during TLS handshake") ||
+                message == "TLS certificate verification failed",
+            "Expected a TLS handshake rejection, not setup/connection failure");
         failed = true;
       }
       require(failed, "TLS rejection control was accepted");
@@ -136,9 +139,12 @@ int main(int argc, char** argv) {
       }
       {
         peer connection(port);
-        rejected([&] { connection.tls(certificate, 0, "", false, "wrong.invalid"); });
-        require(connection.verification_result() == X509_V_ERR_HOSTNAME_MISMATCH,
-                "Wrong host did not fail hostname verification");
+        rejected([&] {
+          connection.tls(certificate, 0, "", false, "wrong.invalid");
+        });
+        require(
+            connection.verification_result() == X509_V_ERR_HOSTNAME_MISMATCH,
+            "Wrong host did not fail hostname verification");
       }
       for (int batch = 0; batch < 4; ++batch) {
         std::vector<std::future<void>> exchanges;

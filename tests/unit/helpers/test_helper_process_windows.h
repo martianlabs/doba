@@ -47,10 +47,16 @@ inline test_helper_result run_test_helper(
     std::initializer_list<const char*> arguments,
     std::chrono::milliseconds timeout = std::chrono::seconds(3)) {
   // Clean up the child and pipes even if storing output throws.
+  // +=========================================================================+
+  // | [>] process                                                  ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct process {
     HANDLE read{nullptr};
     HANDLE write{nullptr};
     PROCESS_INFORMATION info{};
+    // +=======================================================================+
+    // | [>] process                                                ( public ) |
+    // +-----------------------------------------------------------------------+
     ~process() {
       if (info.hProcess != nullptr) {
         if (WaitForSingleObject(info.hProcess, 0) == WAIT_TIMEOUT) {

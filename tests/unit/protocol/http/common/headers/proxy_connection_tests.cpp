@@ -71,10 +71,9 @@ DOBA_TEST("check rejects invalid values") {
     DOBA_EXPECT(!x_proxy_connection::check(source));
     // Inside a list, a whitespace-only slot is an allowed empty element.
     if (source == " ") continue;
-    for (const auto& list : {
-             std::string(source) + ", close, close",
-             "close, " + std::string(source) + ", close",
-             "close, close, " + std::string(source)}) {
+    for (const auto& list : {std::string(source) + ", close, close",
+                             "close, " + std::string(source) + ", close",
+                             "close, close, " + std::string(source)}) {
       martianlabs::doba::tests::unit::test_helper::set_context(list);
       DOBA_EXPECT(!x_proxy_connection::check(list));
     }

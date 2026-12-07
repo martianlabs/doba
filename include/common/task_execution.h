@@ -129,6 +129,9 @@ class task_execution {
   std::coroutine_handle<> active_{};
   // Readiness and a sleeping deadline are mutually exclusive. Keeping one
   // state avoids a second flag and preserves the original execution size.
+  // +=========================================================================+
+  // | [>] state                                                ( enum-class ) |
+  // +-------------------------------------------------------------------------+
   enum class state : unsigned char { kReady, kRunning, kSleeping };
   clock::time_point deadline_{};
   state state_{state::kReady};

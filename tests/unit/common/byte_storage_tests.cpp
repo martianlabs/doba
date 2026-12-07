@@ -577,6 +577,9 @@ DOBA_TEST("memory storage can grow after its read cursor reaches EOF") {
   DOBA_EXPECT(value.ok());
 }
 
+// +===========================================================================+
+// | [>] explicit spilling is idempotent and preserves the       ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("explicit spilling is idempotent and preserves the consumed prefix") {
   spill_directory directory{"doba_byte_storage_"};
   {
@@ -605,7 +608,11 @@ DOBA_TEST("explicit spilling is idempotent and preserves the consumed prefix") {
   DOBA_EXPECT(std::filesystem::is_empty(directory.path()));
 }
 
-DOBA_TEST("unlinking a spill keeps its open contents and repeated cleanup safe") {
+// +===========================================================================+
+// | [>] unlinking a spill keeps its open contents and repeated  ( test-case ) |
+// +---------------------------------------------------------------------------+
+DOBA_TEST(
+    "unlinking a spill keeps its open contents and repeated cleanup safe") {
   spill_directory directory{"doba_byte_storage_"};
   {
     byte_storage value(byte_storage_options{

@@ -144,13 +144,15 @@ void exercise(const char* certificate, const char* key, int version,
   unsigned close_calls = 0;
   unsigned output_calls = 0;
   processing_result last_result;
-  server.set_on_send([&](std::string_view bytes, std::string_view body,
-                         std::unique_ptr<martianlabs::doba::common::reader> source) {
-    require(body.empty() && !source);
-    ++output_calls;
-    require(BIO_write(input, bytes.data(), static_cast<int>(bytes.size())) ==
+  server.set_on_send(
+      [&](std::string_view bytes, std::string_view body,
+          std::unique_ptr<martianlabs::doba::common::reader> source) {
+        require(body.empty() && !source);
+        ++output_calls;
+        require(
+            BIO_write(input, bytes.data(), static_cast<int>(bytes.size())) ==
             static_cast<int>(bytes.size()));
-  });
+      });
   server.set_on_close([&] {
     closed = true;
     ++close_calls;
@@ -180,8 +182,9 @@ void exercise(const char* certificate, const char* key, int version,
   require(SSL_version(client.get()) == version);
   unsigned exchanges = 0;
   auto exchange = [&] {
-    const std::string message = "verified plaintext:" + std::to_string(++exchanges) +
-                                std::string("\0\xff", 2);
+    const std::string message =
+        "verified plaintext:" + std::to_string(++exchanges) +
+        std::string("\0\xff", 2);
     std::size_t size = 0;
     ERR_clear_error();
     require(SSL_write_ex(client.get(), message.data(), message.size(), &size) ==
@@ -196,7 +199,8 @@ void exercise(const char* certificate, const char* key, int version,
     std::string echoed;
     for (unsigned step = 0; step < 128; ++step) {
       ERR_clear_error();
-      const int status = SSL_read_ex(client.get(), block.data(), block.size(), &size);
+      const int status =
+          SSL_read_ex(client.get(), block.data(), block.size(), &size);
       if (status != 1) {
         require(SSL_get_error(client.get(), status) == SSL_ERROR_WANT_READ);
         break;

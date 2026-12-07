@@ -171,6 +171,9 @@ DOBA_TEST("blocked test is identified before timeout") {
   DOBA_EXPECT_EQUAL(result.output.compare(start, 8, "running "), 0);
 }
 
+// +===========================================================================+
+// | [>] watchdog exits blocked cleanup with test identity       ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("watchdog exits blocked cleanup with test identity") {
   const auto result =
       run_probe({"--name", "probe blocks", "--timeout-ms", "50"});
@@ -182,6 +185,9 @@ DOBA_TEST("watchdog exits blocked cleanup with test identity") {
   DOBA_EXPECT(result.output.find(" - probe blocks") != std::string::npos);
 }
 
+// +===========================================================================+
+// | [>] watchdog rejects invalid timeout arguments              ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("watchdog rejects invalid timeout arguments") {
   for (const char* timeout : {"0", "-1", "invalid", "3600001"}) {
     const auto result =

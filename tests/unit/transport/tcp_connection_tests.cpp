@@ -110,6 +110,9 @@ DOBA_TEST("tcp connection delivers fresh blocks and reuses all receive space") {
   DOBA_EXPECT_EQUAL(received, "abcdefghij");
 }
 
+// +===========================================================================+
+// | [>] tcp connection rejects receive sizes above the buffer   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("tcp connection rejects receive sizes above the buffer") {
   auto factory = []() { return test_engine{}; };
   tcp_connection<test_engine> input(4, factory);
@@ -128,6 +131,9 @@ DOBA_TEST("tcp connection rejects receive sizes above the buffer") {
   DOBA_EXPECT(!delivered);
 }
 
+// +===========================================================================+
+// | [>] tcp connection reuses a one byte buffer                 ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("tcp connection reuses a one byte buffer") {
   auto factory = []() { return test_engine{}; };
   tcp_connection<test_engine> input(1, factory);
@@ -144,6 +150,9 @@ DOBA_TEST("tcp connection reuses a one byte buffer") {
   DOBA_EXPECT_EQUAL(received, "xy");
 }
 
+// +===========================================================================+
+// | [>] tcp connection propagates engine errors                 ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("tcp connection propagates engine errors") {
   auto factory = []() { return test_engine{}; };
   tcp_connection<test_engine> input(4, factory);

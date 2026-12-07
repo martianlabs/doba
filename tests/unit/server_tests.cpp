@@ -44,6 +44,9 @@ using martianlabs::doba::protocol::processing_result;
 // +---------------------------------------------------------------------------+
 // /////////////////////////////////////////////////////////////////////////////
 struct line_engine {
+  // +=========================================================================+
+  // | [>] policies_type                                            ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct policies_type {};
 
   // +=========================================================================+
@@ -328,14 +331,21 @@ DOBA_TEST("server reports deferred transport construction failure") {
 // | [>] server retains move-only engine factory                 ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("server retains move-only engine factory") {
+  // +=========================================================================+
+  // | [>] owner_state                                              ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct owner_state {
     int& released;
+    // +=======================================================================+
+    // | [>] owner_state                                            ( public ) |
+    // +-----------------------------------------------------------------------+
     ~owner_state() { ++released; }
   };
   observation observed;
   int invoked = 0, released = 0;
   {
-    auto create_engine = [owner = std::make_unique<owner_state>(released), &invoked]() {
+    auto create_engine = [owner = std::make_unique<owner_state>(released),
+                          &invoked]() {
       if (!owner) throw std::runtime_error("Factory lost its owner");
       ++invoked;
       return line_engine{};

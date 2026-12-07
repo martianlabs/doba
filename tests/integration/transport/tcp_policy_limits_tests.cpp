@@ -193,7 +193,11 @@ DOBA_TEST("TCP admission rejection accepts EOF and reset") {
   }
 }
 
-DOBA_TEST("TCP admission rejection excludes data timeouts and refused connects") {
+// +===========================================================================+
+// | [>] TCP admission rejection excludes data timeouts and      ( test-case ) |
+// +---------------------------------------------------------------------------+
+DOBA_TEST(
+    "TCP admission rejection excludes data timeouts and refused connects") {
   for (const bool send_data : {false, true}) {
     native_peer server;
     tcpip_client peer;
@@ -228,9 +232,9 @@ DOBA_TEST("TCP admission rejection excludes data timeouts and refused connects")
   DOBA_EXPECT(peer.native_error() != 0);
   DOBA_EXPECT(!peer.connection_reset());
   DOBA_EXPECT(diagnostic.find("operation=connect") != std::string::npos);
-  DOBA_EXPECT(diagnostic.find("native_error=" +
-                              std::to_string(peer.native_error())) !=
-              std::string::npos);
+  DOBA_EXPECT(
+      diagnostic.find("native_error=" + std::to_string(peer.native_error())) !=
+      std::string::npos);
 }
 
 // +===========================================================================+
@@ -240,6 +244,9 @@ DOBA_TEST("TCP rejects embedded and trailing NUL in IPv4 text") {
   DOBA_EXPECT(rejected_endpoint(true, false));
   DOBA_EXPECT(rejected_endpoint(true, true));
 }
+// +===========================================================================+
+// | [>] TCP rejects embedded and trailing NUL in decimal port   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("TCP rejects embedded and trailing NUL in decimal port text") {
   DOBA_EXPECT(rejected_endpoint(false, false));
   DOBA_EXPECT(rejected_endpoint(false, true));
@@ -339,6 +346,9 @@ DOBA_TEST("TCP automatic workers serve input within the default RX block") {
   DOBA_EXPECT(state->calls.load() >= 2);
 }
 
+// +===========================================================================+
+// | [>] TCP zero admission limit accepts multiple live          ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("TCP zero admission limit accepts multiple live connections") {
   auto state = std::make_shared<policy_state>();
   auto factory = [state] {
@@ -440,8 +450,8 @@ DOBA_TEST("TCP finite admission rejects before allocation and recovers") {
   live.close();
   bool recovered = false;
   const auto deadline = std::chrono::steady_clock::now() + 5s;
-  for (unsigned attempt = 0;
-       attempt < 50 && !recovered && std::chrono::steady_clock::now() < deadline;
+  for (unsigned attempt = 0; attempt < 50 && !recovered &&
+                             std::chrono::steady_clock::now() < deadline;
        ++attempt) {
     healthy.abort();
     if (healthy.connect(port, 500ms) && healthy.send_all("ok", 500ms)) {
@@ -456,6 +466,9 @@ DOBA_TEST("TCP finite admission rejects before allocation and recovers") {
   DOBA_EXPECT(recovered);
 }
 
+// +===========================================================================+
+// | [>] TCP saturated admission preserves live peers and        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "TCP saturated admission preserves live peers and recovers repeatedly") {
   for (const std::size_t workers : {1U, 4U}) {
@@ -518,10 +531,10 @@ DOBA_TEST(
               require_admission_rejection(peer, port);
             }
           } catch (const std::runtime_error& error) {
-            throw std::runtime_error(
-                "workers=" + std::to_string(workers) +
-                ", cycle=" + std::to_string(cycle) +
-                ", peer=" + std::to_string(i) + ": " + error.what());
+            throw std::runtime_error("workers=" + std::to_string(workers) +
+                                     ", cycle=" + std::to_string(cycle) +
+                                     ", peer=" + std::to_string(i) + ": " +
+                                     error.what());
           }
         }));
       }

@@ -52,7 +52,8 @@ DOBA_TEST("check accepts valid values") {
 // +---------------------------------------------------------------------------+
 DOBA_TEST("check rejects invalid values") {
   constexpr std::string_view cases[] = {
-      "", ",", ", ,", ",\t,", " ", "-1", "+1", "256", "999", "01", "1.0", "\"13\"", "13;", "13,\r8",
+      "",    ",",   ", ,", ",\t,", " ",      "-1",  "+1",
+      "256", "999", "01",  "1.0",  "\"13\"", "13;", "13,\r8",
   };
   for (const auto source : cases) {
     DOBA_EXPECT(!sec_websocket_version::check(source));

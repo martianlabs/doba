@@ -44,6 +44,9 @@ struct wire_response {
 };
 
 // Read one Content-Length response without eating the next reply.
+// +===========================================================================+
+// | [>] response                                                 ( function ) |
+// +---------------------------------------------------------------------------+
 template <class Stream>
 wire_response response(Stream& stream, bool unique_headers = false) {
   size_t total = 0;
@@ -120,11 +123,17 @@ wire_response response(Stream& stream, bool unique_headers = false) {
   return result;
 }
 
+// +===========================================================================+
+// | [>] request                                                  ( function ) |
+// +---------------------------------------------------------------------------+
 inline std::string request(const std::string& path,
                            const std::string& extra = "") {
   return "GET " + path + " HTTP/1.1\r\nHost: localhost\r\n" + extra + "\r\n";
 }
 
+// +===========================================================================+
+// | [>] expect_response                                          ( function ) |
+// +---------------------------------------------------------------------------+
 template <class Stream>
 void expect_response(Stream& stream, int code, const std::string& body,
                      bool unique_headers = false) {

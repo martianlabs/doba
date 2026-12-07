@@ -28,8 +28,8 @@
 #include <thread>
 #include <vector>
 
-#include "http_server.h"
 #include "../../../../helpers/tool_response.h"
+#include "http_server.h"
 #include "http_test_helper.h"
 #include "tcpip_client.h"
 #include "test_helper.h"
@@ -39,6 +39,9 @@ using namespace martianlabs::doba;
 using namespace protocol::http;
 using namespace protocol::http::v11;
 using namespace tests::integration;
+// +===========================================================================+
+// | [>] count_requests                                             ( struct ) |
+// +---------------------------------------------------------------------------+
 struct count_requests {
   std::atomic<unsigned>& entered;
   std::atomic<unsigned>& exited;
@@ -52,15 +55,24 @@ struct count_requests {
     ++exited;
   }
 };
+// +===========================================================================+
+// | [>] retained_request                                           ( struct ) |
+// +---------------------------------------------------------------------------+
 struct retained_request {
   std::atomic<int>& active;
   std::atomic<unsigned>& entered;
   std::atomic<unsigned>& after;
   template <typename Next>
   common::task<> operator()(const request&, response&, Next next) const {
+    // +=======================================================================+
+    // | [>] guard                                                  ( struct ) |
+    // +-----------------------------------------------------------------------+
     struct guard {
       std::atomic<int>& value;
       explicit guard(std::atomic<int>& counter) : value(counter) { ++value; }
+      // +=====================================================================+
+      // | [>] guard                                                ( public ) |
+      // +---------------------------------------------------------------------+
       ~guard() { --value; }
     } retained(active);
     ++entered;
@@ -71,10 +83,14 @@ struct retained_request {
 };
 }  // namespace
 
+// +===========================================================================+
+// | [>] HTTP middleware supports concurrent clients and         ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "HTTP middleware supports concurrent clients and ordered pipelined "
     "responses") {
-  std::atomic<unsigned> entered{0}, exited{0}, entered_second{0}, exited_second{0};
+  std::atomic<unsigned> entered{0}, exited{0}, entered_second{0},
+      exited_second{0};
   using chain = middleware_chain<count_requests, count_requests>;
   using routes = router<request, response, chain>;
   tcpip_client probe;
@@ -83,7 +99,8 @@ DOBA_TEST(
   http_server<request, response, routes> server(
       {.worker_count = 2, .ip = "127.0.0.1", .port = std::to_string(port)}, {},
       chain{count_requests{entered, exited},
-            count_requests{entered_second, exited_second, "X-Middleware-Second"}});
+            count_requests{entered_second, exited_second,
+                           "X-Middleware-Second"}});
   server.add_route("GET", "/x/:id",
                    [](const request&, response& res, int id) -> common::task<> {
                      if (id == 1)
@@ -103,11 +120,18 @@ DOBA_TEST(
                 "GET /x/2 HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n"))
           return;
 
-        // Bounded EOF proves completion; parse each reply from one retained buffer.
+        // Bounded EOF proves completion; parse each reply from one retained
+        // buffer.
         const auto wire = client.receive_until_close(65536);
         if (!wire) return;
+        // +===================================================================+
+        // | [>] stream                                             ( struct ) |
+        // +-------------------------------------------------------------------+
         struct stream {
           std::string_view remaining;
+          // +=================================================================+
+          // | [>] receive                                          ( public ) |
+          // +-----------------------------------------------------------------+
           std::string receive(std::size_t count) {
             const auto part = remaining.substr(0, count);
             remaining.remove_prefix(part.size());
@@ -129,7 +153,6 @@ DOBA_TEST(
         } catch (const std::runtime_error&) {
           return;
         }
-
       });
   }
   server.stop();
@@ -140,9 +163,13 @@ DOBA_TEST(
   DOBA_EXPECT_EQUAL(exited_second.load(), 8u);
 }
 
+// +===========================================================================+
+// | [>] stopping HTTP destroys suspended middleware and skips   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("stopping HTTP destroys suspended middleware and skips after code") {
   for (const bool disconnect_first : {false, true}) {
-    test_helper::set_context(disconnect_first ? "client disconnect" : "server stop");
+    test_helper::set_context(disconnect_first ? "client disconnect"
+                                              : "server stop");
     std::atomic<int> active{0};
     std::atomic<unsigned> entered{0}, after{0}, handled{0};
     tcpip_client client;
@@ -151,7 +178,11 @@ DOBA_TEST("stopping HTTP destroys suspended middleware and skips after code") {
     http_server<> server(
         {.worker_count = 1, .ip = "127.0.0.1", .port = std::to_string(port)});
     server.add_route(
-        "GET", "/", [&](const request&, response& res) { ++handled; res.ok_200(); },
+        "GET", "/",
+        [&](const request&, response& res) {
+          ++handled;
+          res.ok_200();
+        },
         middleware_chain{retained_request{active, entered, after}});
     server.start();
     DOBA_EXPECT(client.connect(port));
@@ -171,7 +202,8 @@ DOBA_TEST("stopping HTTP destroys suspended middleware and skips after code") {
       DOBA_EXPECT_EQUAL(active.load(), 0);
       server.stop();
     } else {
-      // Keep the client connected so stop itself must cancel the suspended frame.
+      // Keep the client connected so stop itself must cancel the suspended
+      // frame.
       server.stop();
       const auto eof = client.receive_until_close(256);
       DOBA_EXPECT(eof.has_value());

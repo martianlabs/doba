@@ -942,10 +942,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: httparena-Linux
-          path: |
-            out/build/httparena/CMakeCache.txt
-            out/build/httparena/benchmarks/http/v11/httparena/build-info-Release.txt
-            out/build/httparena/Testing/Temporary/
+          path: "out/build/httparena/CMakeCache.txt\n\
+            out/build/httparena/benchmarks/http/v11/httparena/\
+            build-info-Release.txt\n\
+            out/build/httparena/Testing/Temporary/\n"
           retention-days: 14
 
   coverage:

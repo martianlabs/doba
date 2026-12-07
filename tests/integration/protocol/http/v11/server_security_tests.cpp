@@ -64,11 +64,15 @@ DOBA_TEST("HTTP/1.1 rejects hostile requests without dispatching successors") {
     res.set_body("sentinel");
     return;
   });
-  http_server.add_route("POST", "/sentinel", [&](const request&, response& res) {
-    dispatched.fetch_add(1);
-    res.ok_200().set_body("sentinel");
-  });
+  http_server.add_route("POST", "/sentinel",
+                        [&](const request&, response& res) {
+                          dispatched.fetch_add(1);
+                          res.ok_200().set_body("sentinel");
+                        });
   http_server.start();
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string name;
     std::string request;
@@ -240,6 +244,9 @@ DOBA_TEST("HTTP/1.1 accepts case insensitive framing and valid target forms") {
     return;
   });
   http_server.start();
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view request;
     std::string_view status;
@@ -294,6 +301,9 @@ DOBA_TEST("HTTP/1.1 absolute authority preserves the received Host") {
         return;
       });
   http_server.start();
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view target;
     std::string_view host;
@@ -333,9 +343,8 @@ DOBA_TEST(
   tcpip_client healthy;
   const uint16_t port = healthy.find_available_port();
   DOBA_EXPECT(port != 0);
-  http_server<> http_server({.worker_count = 1,
-                             .ip = "127.0.0.1",
-                             .port = std::to_string(port)});
+  http_server<> http_server(
+      {.worker_count = 1, .ip = "127.0.0.1", .port = std::to_string(port)});
   http_server.add_route("GET", "/ok", [](const request&, response& res) {
     res.ok_200();
     res.set_body("ok");

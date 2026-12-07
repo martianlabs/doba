@@ -30,6 +30,9 @@
 
 using namespace martianlabs::doba::tests::tools;
 
+// +===========================================================================+
+// | [>] rejected                                                 ( function ) |
+// +---------------------------------------------------------------------------+
 template <class Function>
 static void rejected(Function function, std::string_view diagnostic = {}) {
   bool failed = false;
@@ -37,11 +40,11 @@ static void rejected(Function function, std::string_view diagnostic = {}) {
     function();
   } catch (const std::exception& error) {
     failed = true;
-    require(diagnostic.empty() ||
-                std::string_view(error.what()).find(diagnostic) !=
-                    std::string_view::npos,
-            "Negative tool control failed for the wrong reason: " +
-                std::string(error.what()));
+    require(
+        diagnostic.empty() || std::string_view(error.what()).find(diagnostic) !=
+                                  std::string_view::npos,
+        "Negative tool control failed for the wrong reason: " +
+            std::string(error.what()));
   }
   require(failed, "Negative tool control was accepted");
 }
@@ -182,8 +185,8 @@ int main(int argc, char** argv) {
       child.stop(5s);
       require(child.poll(), "Requested stop did not reap the child");
     }
-    for (auto mode : {"clean", "exit-error", "diagnostic",
-                      "stdout-diagnostic"}) {
+    for (auto mode :
+         {"clean", "exit-error", "diagnostic", "stdout-diagnostic"}) {
       process child({argv[0], "--stop-control", mode});
       child.expect_output("READY\n");
       child.send("finish\n");
@@ -283,8 +286,9 @@ int main(int argc, char** argv) {
     auto value = json::parse(
         "{\"a\":[null,true,false,-1.25e2,\"\\u00e9\\ud83d\\ude80\"]}");
     const auto& elements = value["a"].items();
-    require(elements.size() == 5 && elements[0].null() && elements[1].boolean() &&
-                !elements[2].boolean() && elements[3].number() == -125 &&
+    require(elements.size() == 5 && elements[0].null() &&
+                elements[1].boolean() && !elements[2].boolean() &&
+                elements[3].number() == -125 &&
                 elements[4].string() == "\xc3\xa9\xf0\x9f\x9a\x80",
             "JSON literals, exponent or Unicode decoded incorrectly");
     require(json::parse(value.dump()) == value, "JSON round trip differs");

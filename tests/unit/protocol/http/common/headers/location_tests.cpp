@@ -102,8 +102,8 @@ DOBA_TEST("check handles string view boundaries") {
       for (const auto prefix : {"/path/", "?q=", "#"}) {
         const std::string value = std::string(prefix) + escaped;
         martianlabs::doba::tests::unit::test_helper::set_context(
-            std::string(prefix) + ", slot " + std::to_string(slot) +
-            ", byte " + std::to_string(byte));
+            std::string(prefix) + ", slot " + std::to_string(slot) + ", byte " +
+            std::to_string(byte));
         DOBA_EXPECT_EQUAL(location::check(value), hex_digit);
       }
     }

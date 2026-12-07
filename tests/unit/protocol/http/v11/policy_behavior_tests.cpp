@@ -1,5 +1,26 @@
+//                              _       _
+//                           __| | ___ | |__   __ _
+//                          / _` |/ _ \| '_ \ / _` |
+//                         | (_| | (_) | |_) | (_| |
+//                          \__,_|\___/|_.__/ \__,_|
+//
+//                              Apache License
+//                        Version 2.0, January 2004
+//                     http://www.apache.org/licenses/LICENSE-2.0
+//
 // Copyright 2026 martianLabs
-// SPDX-License-Identifier: Apache-2.0
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+// implied. See the License for the specific language governing
+// permissions and limitations under the License.
 
 #include <array>
 #include <limits>
@@ -8,8 +29,8 @@
 #include <string>
 #include <string_view>
 
-#include "engine_probe.h"
 #include "../../../../helpers/tool_response.h"
+#include "engine_probe.h"
 #include "test_helper.h"
 
 namespace {
@@ -17,14 +38,23 @@ using namespace martianlabs::doba;
 using probe = tests::unit::engine_probe;
 using policies = probe::policies;
 
+// +===========================================================================+
+// | [>] wire_stream                                                ( struct ) |
+// +---------------------------------------------------------------------------+
 struct wire_stream {
   std::string_view remaining;
+  // +=========================================================================+
+  // | [>] receive                                                  ( public ) |
+  // +-------------------------------------------------------------------------+
   std::string receive(std::size_t count) {
     const auto part = remaining.substr(0, count);
     remaining.remove_prefix(part.size());
     return std::string(part);
   }
 };
+// +===========================================================================+
+// | [>] check_request                                            ( function ) |
+// +---------------------------------------------------------------------------+
 void check_request(policies limits, const std::string& wire, bool accepted,
                    int rejection = 400) {
   for (const std::size_t fragment : {std::size_t{1}, wire.size() + 128}) {
@@ -75,12 +105,18 @@ void check_request(policies limits, const std::string& wire, bool accepted,
   }
 }
 
+// +===========================================================================+
+// | [>] post                                                     ( function ) |
+// +---------------------------------------------------------------------------+
 std::string post(std::string_view headers, std::string_view body = {}) {
   return "POST / HTTP/1.1\r\nHost: local\r\n" + std::string(headers) + "\r\n" +
          std::string(body);
 }
 }  // namespace
 
+// +===========================================================================+
+// | [>] maximum HTTP policy values do not wrap or preallocate   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "maximum HTTP policy values do not wrap or preallocate their limits") {
   const auto maximum = std::numeric_limits<std::size_t>::max();
@@ -105,6 +141,9 @@ DOBA_TEST(
                 true);
 }
 
+// +===========================================================================+
+// | [>] body policies enforce raw and chunked boundaries        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("body policies enforce raw and chunked boundaries before dispatch") {
   for (const std::size_t maximum : {0U, 1U, 5U}) {
     for (const std::size_t size : {0U, 1U, 4U, 5U, 6U}) {
@@ -124,6 +163,9 @@ DOBA_TEST("body policies enforce raw and chunked boundaries before dispatch") {
   }
 }
 
+// +===========================================================================+
+// | [>] forwarding policy counts mixed repeated fields with     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("forwarding policy counts mixed repeated fields with custom limits") {
   const std::array<std::string_view, 4> fields{
       "Via: 1.1 first\r\n", "Forwarded: for=192.0.2.1\r\n",
@@ -139,6 +181,9 @@ DOBA_TEST("forwarding policy counts mixed repeated fields with custom limits") {
   }
 }
 
+// +===========================================================================+
+// | [>] transfer coding policy counts lists and repeated        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("transfer coding policy counts lists and repeated fields equally") {
   for (const bool repeated : {false, true}) {
     for (const std::size_t maximum : {0U, 1U, 3U}) {
@@ -157,6 +202,9 @@ DOBA_TEST("transfer coding policy counts lists and repeated fields equally") {
   }
 }
 
+// +===========================================================================+
+// | [>] feature switches reject offers without blocking         ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("feature switches reject offers without blocking ordinary requests") {
   for (const bool chunked : {false, true}) {
     for (const bool upgrade : {false, true}) {
@@ -164,15 +212,19 @@ DOBA_TEST("feature switches reject offers without blocking ordinary requests") {
       limits.allow_chunked = chunked;
       limits.allow_upgrade = upgrade;
       check_request(limits, post("Content-Length: 1\r\n", "x"), true);
+      check_request(
+          limits, post("Transfer-Encoding: chunked\r\n", "1\r\nx\r\n0\r\n\r\n"),
+          chunked, 501);
       check_request(limits,
-                    post("Transfer-Encoding: chunked\r\n", "1\r\nx\r\n0\r\n\r\n"),
-                    chunked, 501);
-      check_request(limits, post("Connection: upgrade\r\nUpgrade: websocket\r\n"),
+                    post("Connection: upgrade\r\nUpgrade: websocket\r\n"),
                     upgrade, 501);
     }
   }
 }
 
+// +===========================================================================+
+// | [>] query policy counts pairs rather than empty separators  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("query policy counts pairs rather than empty separators") {
   for (const std::size_t maximum : {0U, 1U, 3U}) {
     for (const std::size_t count : {0U, 1U, 2U, 3U, 4U}) {
@@ -186,6 +238,9 @@ DOBA_TEST("query policy counts pairs rather than empty separators") {
   }
 }
 
+// +===========================================================================+
+// | [>] chunk metadata policies preserve the rejection frontier ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("chunk metadata policies preserve the rejection frontier") {
   for (const bool extension : {false, true}) {
     const std::string body =
@@ -204,6 +259,9 @@ DOBA_TEST("chunk metadata policies preserve the rejection frontier") {
   }
 }
 
+// +===========================================================================+
+// | [>] deferred input budget accumulates fragments and is      ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("deferred input budget accumulates fragments and is reusable") {
   for (const bool overflow : {false, true}) {
     probe::router routes;
@@ -239,7 +297,8 @@ DOBA_TEST("deferred input budget accumulates fragments and is reusable") {
       DOBA_EXPECT_EQUAL(current.closes, 0);
       std::string expected;
       for (unsigned reply = 0; reply < (cycle + 1) * 2; ++reply)
-        expected += "HTTP/1.1 200 OK\r\nDate: fixed\r\nContent-Length: 2\r\n\r\nok";
+        expected +=
+            "HTTP/1.1 200 OK\r\nDate: fixed\r\nContent-Length: 2\r\n\r\nok";
       DOBA_EXPECT_EQUAL(current.wire, expected);
       DOBA_EXPECT(!current.needs.turn_requested);
       DOBA_EXPECT(!current.needs.turn_at);
@@ -248,6 +307,9 @@ DOBA_TEST("deferred input budget accumulates fragments and is reusable") {
   }
 }
 
+// +===========================================================================+
+// | [>] response inline threshold preserves exact bytes around  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "response inline threshold preserves exact bytes around the boundary") {
   for (const std::size_t threshold : {0U, 1U, 8U}) {
@@ -275,6 +337,9 @@ DOBA_TEST(
   }
 }
 
+// +===========================================================================+
+// | [>] queued response bytes accumulate exactly and release    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "queued response bytes accumulate exactly and release after draining") {
   const std::string reply =
@@ -319,6 +384,9 @@ DOBA_TEST(
   }
 }
 
+// +===========================================================================+
+// | [>] HTTP policies keep bounded work and ordered output      ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("HTTP policies keep bounded work and ordered output when combined") {
   constexpr unsigned requests = 24;
   for (const std::size_t window : {1U, 2U, 4U}) {
@@ -354,7 +422,9 @@ DOBA_TEST("HTTP policies keep bounded work and ordered output when combined") {
         current.receive(batch);
         DOBA_EXPECT(steps <= budget);
         DOBA_EXPECT(current.outputs.size() <= started);
-        DOBA_EXPECT(started - current.outputs.size() + (current.held ? 1u : 0u) <= window);
+        DOBA_EXPECT(started - current.outputs.size() +
+                        (current.held ? 1u : 0u) <=
+                    window);
         for (unsigned turn = 0;
              turn < 512 && (current.needs.turn_requested ||
                             current.needs.turn_after_output_drained);
@@ -363,12 +433,16 @@ DOBA_TEST("HTTP policies keep bounded work and ordered output when combined") {
           current.turn(false);
           DOBA_EXPECT(steps - before <= budget);
           DOBA_EXPECT(current.outputs.size() <= started);
-          DOBA_EXPECT(started - current.outputs.size() + (current.held ? 1u : 0u) <= window);
+          DOBA_EXPECT(started - current.outputs.size() +
+                          (current.held ? 1u : 0u) <=
+                      window);
           before = steps;
           current.drain();
           DOBA_EXPECT(steps - before <= budget);
           DOBA_EXPECT(current.outputs.size() <= started);
-          DOBA_EXPECT(started - current.outputs.size() + (current.held ? 1u : 0u) <= window);
+          DOBA_EXPECT(started - current.outputs.size() +
+                          (current.held ? 1u : 0u) <=
+                      window);
         }
         DOBA_EXPECT_EQUAL(started, requests);
         DOBA_EXPECT_EQUAL(steps, requests * 4);

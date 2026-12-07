@@ -63,9 +63,15 @@ class router {
   router() = default;
   explicit router(MWty middleware) : middleware_(std::move(middleware)) {}
   using middleware_type = MWty;
+  // +=========================================================================+
+  // | [>] middleware                                               ( public ) |
+  // +-------------------------------------------------------------------------+
   const MWty& middleware() const noexcept { return middleware_; }
   router(const router&) = delete;
   router(router&&) noexcept = delete;
+  // +=========================================================================+
+  // | [>] CONSTRUCTORs/DESTRUCTORs                                 ( public ) |
+  // +-------------------------------------------------------------------------+
   ~router() = default;
   // +=========================================================================+
   // | [>] OPERATORs                                                ( public ) |
@@ -356,11 +362,17 @@ class router {
   // +=========================================================================+
   // | [>] TYPEs                                                   ( private ) |
   // +-------------------------------------------------------------------------+
+  // +=========================================================================+
+  // | [>] route_data                                               ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct route_data {
     std::string path;
     handler_type handler;
     std::function<auth::authentication_result(const RQty&)> authenticate;
   };
+  // +=========================================================================+
+  // | [>] parametrized_route_data                                  ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct parametrized_route_data {
     parametrized_handler_type handler;
     std::function<auth::authentication_result(const RQty&)> authenticate;

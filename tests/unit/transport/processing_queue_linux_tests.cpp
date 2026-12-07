@@ -41,6 +41,9 @@ const auto origin = clock_type::time_point{};
 using namespace std::chrono_literals;
 }  // namespace
 
+// +===========================================================================+
+// | [>] Linux turn snapshots coalesce readiness and preserve    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "Linux turn snapshots coalesce readiness and preserve future timing") {
   queue_type queue;
@@ -64,6 +67,9 @@ DOBA_TEST(
   DOBA_EXPECT(!queue.next_deadline());
 }
 
+// +===========================================================================+
+// | [>] Linux full snapshots withdraw readiness without         ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "Linux full snapshots withdraw readiness without restarting deadlines") {
   queue_type queue;
@@ -78,6 +84,9 @@ DOBA_TEST(
   DOBA_EXPECT(!queue.next_deadline());
 }
 
+// +===========================================================================+
+// | [>] Linux output drain can be ready without a future        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Linux output drain can be ready without a future socket edge") {
   queue_type queue;
   queue.reconcile(3, {false, {}, true}, false, origin);
@@ -92,6 +101,9 @@ DOBA_TEST("Linux output drain can be ready without a future socket edge") {
   DOBA_EXPECT(!queue.take_ready());
 }
 
+// +===========================================================================+
+// | [>] Linux deadlines progress independently of busy output   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Linux deadlines progress independently of busy output") {
   queue_type queue;
   const auto due = origin + 1s;
@@ -101,6 +113,9 @@ DOBA_TEST("Linux deadlines progress independently of busy output") {
   DOBA_EXPECT(!queue.next_deadline());
 }
 
+// +===========================================================================+
+// | [>] Linux deadline replacement eagerly removes earlier      ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Linux deadline replacement eagerly removes earlier registrations") {
   queue_type queue;
   queue.reconcile(3, {false, origin + 1s, false}, false, origin);
@@ -114,6 +129,9 @@ DOBA_TEST("Linux deadline replacement eagerly removes earlier registrations") {
   DOBA_EXPECT(!queue.next_deadline());
 }
 
+// +===========================================================================+
+// | [>] Linux equal deadlines cancel only their own connection  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Linux equal deadlines cancel only their own connection identity") {
   queue_type queue;
   for (std::uint64_t i = 3; i <= 5; ++i) {
@@ -126,6 +144,9 @@ DOBA_TEST("Linux equal deadlines cancel only their own connection identity") {
   DOBA_EXPECT(!queue.take_ready());
 }
 
+// +===========================================================================+
+// | [>] Linux cancellation removes ready and timed interests    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Linux cancellation removes ready and timed interests together") {
   queue_type queue;
   queue.reconcile(3, {true, origin + 1s, false}, false, origin);
@@ -141,6 +162,9 @@ DOBA_TEST("Linux cancellation removes ready and timed interests together") {
   DOBA_EXPECT(!queue.next_deadline());
 }
 
+// +===========================================================================+
+// | [>] Linux ready connections are fair when a processed one   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Linux ready connections are fair when a processed one requeues") {
   queue_type queue;
   for (std::uint64_t i = 3; i <= 5; ++i) {
@@ -157,6 +181,9 @@ DOBA_TEST("Linux ready connections are fair when a processed one requeues") {
   DOBA_EXPECT_EQUAL(queue.take_ready(), 3U);
 }
 
+// +===========================================================================+
+// | [>] Linux bulk cancellation and shutdown leave no           ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Linux bulk cancellation and shutdown leave no registrations") {
   queue_type queue;
   for (std::uint64_t i = 3; i < 503; ++i) {
@@ -172,6 +199,9 @@ DOBA_TEST("Linux bulk cancellation and shutdown leave no registrations") {
   DOBA_EXPECT_EQUAL(queue.take_ready(), 504U);
 }
 
+// +===========================================================================+
+// | [>] Linux deadline promotion is bounded without losing      ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Linux deadline promotion is bounded without losing overdue turns") {
   queue_type queue;
   for (std::uint64_t i = 3; i < 68; ++i) {

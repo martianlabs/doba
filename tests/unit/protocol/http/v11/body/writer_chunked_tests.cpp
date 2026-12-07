@@ -44,6 +44,9 @@ using martianlabs::doba::tests::unit::release;
 // | [>] writes one RFC 9112 chunk per nonempty payload          ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("writes one RFC 9112 chunk per nonempty payload") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::size_t size;
     std::string_view prefix;

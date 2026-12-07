@@ -67,6 +67,9 @@ DOBA_TEST("decodes chunks extensions and trailers") {
   }
 }
 
+// +===========================================================================+
+// | [>] reader uses configured extension and trailer limits     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("reader uses configured extension and trailer limits") {
   for (const bool extension : {false, true}) {
     const std::string_view wire =
@@ -122,6 +125,9 @@ DOBA_TEST("truncated sources report and latch incomplete") {
 // | [>] rejects malformed chunk sizes and CRLF sequences        ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("rejects malformed chunk sizes and CRLF sequences") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view source;
     reader_error expected;

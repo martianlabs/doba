@@ -13,10 +13,10 @@ One driver, all ten scored HTTP/1.1 profiles, plus the **pipelined** and
 8081. The delay handler is a coroutine. The others use ordinary synchronous
 handlers.
 
-The inventory was audited on **2026-11-27** against HttpArena revision
-[`ce84005090fa98eedb8f6cc03aebad6a295d4340`](https://github.com/MDA2AV/HttpArena/tree/ce84005090fa98eedb8f6cc03aebad6a295d4340).
-The source of truth is its [profile catalog](https://github.com/MDA2AV/HttpArena/blob/ce84005090fa98eedb8f6cc03aebad6a295d4340/scripts/gen_leaderboard_data.py)
-and [composite rules](https://github.com/MDA2AV/HttpArena/blob/ce84005090fa98eedb8f6cc03aebad6a295d4340/site/content/docs/scoring/composite-score.md):
+The inventory was audited on **2026-12-07** against HttpArena revision
+[`5a160e93418e47a1902e4bdf42763e478209ac1a`](https://github.com/MDA2AV/HttpArena/tree/5a160e93418e47a1902e4bdf42763e478209ac1a).
+The source of truth is its [profile catalog](https://github.com/MDA2AV/HttpArena/blob/5a160e93418e47a1902e4bdf42763e478209ac1a/scripts/gen_leaderboard_data.py)
+and [composite rules](https://github.com/MDA2AV/HttpArena/blob/5a160e93418e47a1902e4bdf42763e478209ac1a/site/content/docs/scoring/composite-score.md):
 
 | Profile ID | HTTP/1.1 framework weight | Driver endpoint |
 | --- | --- | --- |
@@ -94,19 +94,29 @@ profiles with headroom for Linux's partitioned per-worker allowance. This is a
 finite admission limit, not a preallocation; the library default remains 65535.
 Memory and buffering policies otherwise keep doba's defaults.
 
-For `connections-1m` and `connections-1m-tls`, the harness holds one million
-connections across loopback addresses `127.0.0.1` through `127.0.0.32`, offering
-250,000 requests/s (one request per connection every four seconds). Both
-listeners bind to `0.0.0.0`, and HTTPS uses the same baseline handler as HTTP.
-TLS 1.3 is supported without changing the library's TLS policy. Neither listener
-has an inactivity timeout that would close the held connections between requests.
+For `connections-1m` and `connections-1m-tls`, gcannon >=0.12.0 grows a
+step ramp from 1,024 to one million held connections over loopback addresses
+`127.0.0.1` through `127.0.0.32`. Each connection sends one request every four
+seconds, so the offered rate grows with the step, reaching 250,000 requests/s
+at the ceiling. Steps add 100,000 connections and measure 10-second windows
+after setup and settling. The harness stops when a step cannot pass its
+connection/error/p99 checks and reports the last successful step, not a
+successful million by implication. It tries up to three windows per step;
+the million always takes all three. Upstream runs one ramp by default
+(`CONN_RAMP_RUNS=1`), independently of the ordinary `RUNS` setting.
+
+Both listeners bind to `0.0.0.0`, and HTTPS uses the same baseline handler as
+HTTP. TLS 1.3 is supported without changing the library's TLS policy. Neither
+listener has an inactivity timeout that would close held connections between
+requests. No ramp-specific handler or precomputed response is installed.
 
 These profiles cap the server container at **96 GiB**, set its file-descriptor
-limit, and prepare the host through the upstream harness. CPU, peak memory, p50
-and p99 all affect their scores. The client and kernel need additional host RAM.
+limit, and prepare the host through the upstream harness. Reach, CPU, memory per connection, p50
+and p99 all affect their scores; CPU and memory are measured over the selected
+window. Partial ramps receive the upstream reach and proportional-rate factors. The client and kernel need additional host RAM.
 Passing request validation does not establish one-million-connection capacity
 or memory use; qualify both profiles on a suitably sized Linux host before
-claiming load results. See the upstream [held-connection specification](https://github.com/MDA2AV/HttpArena/blob/ce84005090fa98eedb8f6cc03aebad6a295d4340/site/content/docs/test-profiles/h1/connections/implementation.md).
+claiming load results. See the upstream [held-connection specification](https://github.com/MDA2AV/HttpArena/blob/5a160e93418e47a1902e4bdf42763e478209ac1a/site/content/docs/test-profiles/h1/connections/implementation.md).
 
 | Optional override | Default |
 | --- | --- |
@@ -210,7 +220,9 @@ RES_SKIP_BUILD=1 bash scripts/resilience.sh doba
 ```
 
 The resilience runner creates a fresh resource-limited container for each
-attack. Use an isolated host with no other workloads. A smaller local smoke run
+attack. It applies the host governor and socket tuning unless SKIP_TUNE=true;
+those upstream settings persist until reboot and are not restored by that
+script. Use an isolated host with no other workloads. A smaller local smoke run
 can set `RES_MEM`, `RES_DURATION`, `RES_CONNS`, `RES_DECOMP_CONNS` and
 `RES_TLS_CONNS`, but its results are not comparable to the official host.
 The runner must see the Docker host's cgroups to record peak memory and CPU;
@@ -223,12 +235,13 @@ form, multipart or request-decompression attacks. Those attacks are reported
 as `no-endpoint`, not passed; incoming body parsing is not a feature provided
 by this benchmark adapter. HTTP framing and body-limit attacks use the real
 plaintext `/echo` handler. HTTP/2 and WebSocket attacks do not apply to this
-HTTP/1.1-only entry. See upstream [compliance](https://github.com/MDA2AV/HttpArena/blob/ce84005090fa98eedb8f6cc03aebad6a295d4340/site/content/docs/test-profiles/compliance/implementation.md)
-and [resilience](https://github.com/MDA2AV/HttpArena/blob/ce84005090fa98eedb8f6cc03aebad6a295d4340/site/content/docs/test-profiles/resilience/running.md)
+HTTP/1.1-only entry. See upstream [compliance](https://github.com/MDA2AV/HttpArena/blob/5a160e93418e47a1902e4bdf42763e478209ac1a/site/content/docs/test-profiles/compliance/implementation.md)
+and [resilience](https://github.com/MDA2AV/HttpArena/blob/5a160e93418e47a1902e4bdf42763e478209ac1a/site/content/docs/test-profiles/resilience/running.md)
 for the contracts and result interpretation.
 
 Local qualification on **2026-11-28**, with the updated driver built against
-`v0.1.0` and the pinned HttpArena revision above: `validate.sh` passed **85/85**
+`v0.1.0` and historical HttpArena revision
+`ce84005090fa98eedb8f6cc03aebad6a295d4340`: `validate.sh` passed **85/85**
 checks. The official Spec runner, using Http11Probe `d50d818`, reported
 **156/159** scored checks passed, with 11 warnings. Its remaining findings were:
 

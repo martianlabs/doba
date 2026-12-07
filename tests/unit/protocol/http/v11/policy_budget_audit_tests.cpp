@@ -48,6 +48,9 @@ using common::yield;
 using namespace std::chrono_literals;
 }  // namespace
 
+// +===========================================================================+
+// | [>] pending request credit uses exact limits and resumes    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("pending request credit uses exact limits and resumes admission") {
   for (std::size_t maximum : {1U, 2U, 3U, 4U}) {
     router routes;
@@ -74,20 +77,25 @@ DOBA_TEST("pending request credit uses exact limits and resumes admission") {
     DOBA_EXPECT_EQUAL(current.closes, 0);
     std::string expected;
     for (std::size_t i = 0; i < maximum + 1; ++i)
-      expected += "HTTP/1.1 200 OK\r\nDate: fixed\r\nContent-Length: 2\r\n\r\nok";
+      expected +=
+          "HTTP/1.1 200 OK\r\nDate: fixed\r\nContent-Length: 2\r\n\r\nok";
     DOBA_EXPECT_EQUAL(current.wire, expected);
-
   }
 }
 
+// +===========================================================================+
+// | [>] pending sources use request slots without charging      ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "pending sources use request slots without charging logical body size") {
   router routes;
   auto bytes = std::make_shared<const std::string>(1024 * 1024, 's');
   routes.add("GET", "/source", [&](const request&, response& res) {
-    res.ok_200().set_header("Date", "fixed").set_body(
-        common::reader::shared(bytes, std::as_bytes(std::span(*bytes))),
-        bytes->size());
+    res.ok_200()
+        .set_header("Date", "fixed")
+        .set_body(
+            common::reader::shared(bytes, std::as_bytes(std::span(*bytes))),
+            bytes->size());
   });
   policies limits;
   limits.max_pending_requests = 1;
@@ -110,7 +118,8 @@ DOBA_TEST(
   DOBA_EXPECT(!current.held);
   DOBA_EXPECT_EQUAL(bytes.use_count(), 1);
   const std::string reply =
-      "HTTP/1.1 200 OK\r\nDate: fixed\r\nContent-Length: 1048576\r\n\r\n" + *bytes;
+      "HTTP/1.1 200 OK\r\nDate: fixed\r\nContent-Length: 1048576\r\n\r\n" +
+      *bytes;
   DOBA_EXPECT_EQUAL(current.outputs.size(), 2u);
   DOBA_EXPECT_EQUAL(current.wire, reply + reply);
 }
@@ -125,9 +134,11 @@ DOBA_TEST("queued source headers retain the pending byte limit") {
     router routes;
     auto bytes = std::make_shared<const std::string>(1024 * 1024, 's');
     routes.add("GET", "/source", [&](const request&, response& res) {
-      res.ok_200().set_header("Date", "fixed").set_body(
-          common::reader::shared(bytes, std::as_bytes(std::span(*bytes))),
-          bytes->size());
+      res.ok_200()
+          .set_header("Date", "fixed")
+          .set_body(
+              common::reader::shared(bytes, std::as_bytes(std::span(*bytes))),
+              bytes->size());
     });
     policies limits;
     limits.max_pending_requests = 2;
@@ -151,6 +162,9 @@ DOBA_TEST("queued source headers retain the pending byte limit") {
   }
 }
 
+// +===========================================================================+
+// | [>] pending byte overflow cancels all yielded frames        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "pending byte overflow cancels all yielded frames without extra sends") {
   router routes;

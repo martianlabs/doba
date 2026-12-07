@@ -45,6 +45,9 @@
 using namespace martianlabs::doba::tests::tools;
 
 #ifdef DOBA_TOOL_TLS
+// +===========================================================================+
+// | [>] certificate                                              ( function ) |
+// +---------------------------------------------------------------------------+
 static void certificate(const fs::path& folder) {
   std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> key(
       EVP_PKEY_Q_keygen(nullptr, nullptr, "RSA", 2048), EVP_PKEY_free);
@@ -64,23 +67,29 @@ static void certificate(const fs::path& folder) {
               X509_set_issuer_name(cert.get(), name) == 1 &&
               X509_sign(cert.get(), key.get(), EVP_sha256()) > 0,
           "Cannot sign test certificate");
-  std::unique_ptr<BIO, decltype(&BIO_free)> output(BIO_new(BIO_s_mem()), BIO_free);
+  std::unique_ptr<BIO, decltype(&BIO_free)> output(BIO_new(BIO_s_mem()),
+                                                   BIO_free);
   require(output && PEM_write_bio_PrivateKey(output.get(), key.get(), nullptr,
-                                            nullptr, 0, nullptr, nullptr) == 1,
+                                             nullptr, 0, nullptr, nullptr) == 1,
           "Cannot encode test key");
   char* data = nullptr;
   auto size = BIO_get_mem_data(output.get(), &data);
   require(size > 0, "Empty test key");
-  write(folder / "server.key", std::string_view(data, static_cast<size_t>(size)));
+  write(folder / "server.key",
+        std::string_view(data, static_cast<size_t>(size)));
   require(BIO_reset(output.get()) == 1 &&
               PEM_write_bio_X509(output.get(), cert.get()) == 1,
           "Cannot encode test certificate");
   size = BIO_get_mem_data(output.get(), &data);
   require(size > 0, "Empty test certificate");
-  write(folder / "server.crt", std::string_view(data, static_cast<size_t>(size)));
+  write(folder / "server.crt",
+        std::string_view(data, static_cast<size_t>(size)));
 }
 #endif
 
+// +===========================================================================+
+// | [>] post                                                     ( function ) |
+// +---------------------------------------------------------------------------+
 static std::string post(const std::string& path, const std::string& body,
                         bool chunked = false) {
   std::string head = "POST " + path + " HTTP/1.1\r\nHost: local\r\n";
@@ -94,6 +103,9 @@ static std::string post(const std::string& path, const std::string& body,
          body + "\r\n0\r\n\r\n";
 }
 
+// +===========================================================================+
+// | [>] delay                                                    ( function ) |
+// +---------------------------------------------------------------------------+
 static double delay(uint16_t port, int milliseconds,
                     std::barrier<>* barrier = nullptr) {
   std::unique_ptr<peer> connection;
@@ -117,6 +129,9 @@ static double delay(uint16_t port, int milliseconds,
   return std::chrono::duration<double>(elapsed).count();
 }
 
+// +===========================================================================+
+// | [>] verify                                                   ( function ) |
+// +---------------------------------------------------------------------------+
 static void verify(uint16_t port) {
   std::random_device entropy;
   std::mt19937 random(entropy());
@@ -199,6 +214,9 @@ static void verify(uint16_t port) {
   for (auto& future : futures) future.get();
 }
 
+// +===========================================================================+
+// | [>] verify_spec                                              ( function ) |
+// +---------------------------------------------------------------------------+
 static void verify_spec(uint16_t port) {
   peer connection(port);
   connection.send(request("/spec"));
@@ -218,13 +236,16 @@ static void verify_spec(uint16_t port) {
   for (char& byte : head) {
     byte = static_cast<char>(std::tolower(static_cast<unsigned char>(byte)));
   }
-  require(head.starts_with("http/1.1 200 ") &&
-              head.find("\r\ncontent-length: 7\r\n") != std::string::npos &&
-              head.find("\r\ncontent-type: text/plain\r\n") != std::string::npos,
-          "Spec HEAD headers differ from GET");
+  require(
+      head.starts_with("http/1.1 200 ") &&
+          head.find("\r\ncontent-length: 7\r\n") != std::string::npos &&
+          head.find("\r\ncontent-type: text/plain\r\n") != std::string::npos,
+      "Spec HEAD headers differ from GET");
   expect_response(connection, 200, "spec ok", true);
-  connection.send("OPTIONS /spec HTTP/1.1\r\nHost: localhost\r\n"
-                  "Content-Length: 4\r\n\r\njunk" + request("/spec"));
+  connection.send(
+      "OPTIONS /spec HTTP/1.1\r\nHost: localhost\r\n"
+      "Content-Length: 4\r\n\r\njunk" +
+      request("/spec"));
   auto options = response(connection, true);
   require(options.status == 200 &&
               options.headers.at("allow") == "GET, HEAD, POST, OPTIONS",
@@ -241,13 +262,16 @@ static void verify_spec(uint16_t port) {
                 echo.headers.at("content-type") == "application/octet-stream",
             "Spec binary body was not echoed exactly");
   }
-  connection.send("POST /spec HTTP/1.1\r\nHost: localhost\r\n"
-                  "Content-Length: 0\r\n\r\n");
+  connection.send(
+      "POST /spec HTTP/1.1\r\nHost: localhost\r\n"
+      "Content-Length: 0\r\n\r\n");
   expect_response(connection, 200, "", true);
   for (const std::string method : {"GET", "POST"}) {
-    connection.send(method + " /spec/headers HTTP/1.1\r\nHost: localhost\r\n"
+    connection.send(method +
+                    " /spec/headers HTTP/1.1\r\nHost: localhost\r\n"
                     "X-Probe: first\r\nX-Probe: second\r\n"
-                    "Content-Length: 4\r\n\r\njunk" + request("/spec"));
+                    "Content-Length: 4\r\n\r\njunk" +
+                    request("/spec"));
     auto headers = response(connection, true);
     require(headers.status == 200 &&
                 headers.headers.at("content-type") == "text/plain" &&
@@ -262,6 +286,9 @@ static void verify_spec(uint16_t port) {
 
 // Exercise the held-connection wire contract at a small scale. Capacity and
 // memory at one million connections require the official load generators.
+// +===========================================================================+
+// | [>] verify_held                                              ( function ) |
+// +---------------------------------------------------------------------------+
 static void verify_held(uint16_t port, uint16_t tls_port,
                         const fs::path& certificate) {
   std::vector<std::unique_ptr<peer>> connections;
@@ -302,10 +329,10 @@ static void verify_held(uint16_t port, uint16_t tls_port,
     expect_sum(*connection, "/baseline11?a=1&b=2", "3");
     for (int index = 0; index < 9; ++index) {
       const int a = integer(random), b = integer(random);
-      expect_sum(*connection,
-                 "/baseline11?a=" + std::to_string(a) +
-                     "&b=" + std::to_string(b),
-                 std::to_string(a + b));
+      expect_sum(
+          *connection,
+          "/baseline11?a=" + std::to_string(a) + "&b=" + std::to_string(b),
+          std::to_string(a + b));
     }
     connection->send(request("/baseline11?a=9223372036854775807&b=1"));
     require(response(*connection, true).status == 400,
@@ -318,21 +345,32 @@ static void verify_held(uint16_t port, uint16_t tls_port,
 }
 
 #ifdef DOBA_TOOL_LIBDEFLATE
+// +===========================================================================+
+// | [>] json_dataset                                             ( function ) |
+// +---------------------------------------------------------------------------+
 static json json_dataset() {
   json::array items;
   for (int i = 0; i < 137; ++i) {
     items.emplace_back(json::object{
-        {"id", i + 1}, {"name", "quote\" slash\\ tab\t caf\xc3\xa9"},
-        {"category", "tools"}, {"price", i + 2}, {"quantity", i + 3},
+        {"id", i + 1},
+        {"name", "quote\" slash\\ tab\t caf\xc3\xa9"},
+        {"category", "tools"},
+        {"price", i + 2},
+        {"quantity", i + 3},
         {"active", i % 2 == 0},
         {"tags", json::array{"first", "second\nline"}},
-        {"rating", json::object{{"score", i}, {"count", i + 4},
-                                {"label", "nested extension"}}},
-        {"extension", json::object{{"values", json::array{1, true, nullptr}}}}});
+        {"rating",
+         json::object{
+             {"score", i}, {"count", i + 4}, {"label", "nested extension"}}},
+        {"extension",
+         json::object{{"values", json::array{1, true, nullptr}}}}});
   }
   return items;
 }
 
+// +===========================================================================+
+// | [>] check_json                                               ( function ) |
+// +---------------------------------------------------------------------------+
 static void check_json(wire_response value, const json& source,
                        size_t requested, int multiplier, bool gzip) {
   require(value.status == 200 &&
@@ -361,34 +399,44 @@ static void check_json(wire_response value, const json& source,
   json::array items;
   for (size_t i = 0; i < count; ++i) {
     auto item = source.items()[i];
-    item["total"] = item["price"].number() * item["quantity"].number() * multiplier;
+    item["total"] =
+        item["price"].number() * item["quantity"].number() * multiplier;
     items.push_back(std::move(item));
   }
-  const json expected(json::object{{"items", std::move(items)}, {"count", count}});
+  const json expected(
+      json::object{{"items", std::move(items)}, {"count", count}});
   require(json::parse(value.body).dump() == expected.dump(),
           "JSON fields, extensions or totals mismatch");
 }
 
+// +===========================================================================+
+// | [>] verify_json                                              ( function ) |
+// +---------------------------------------------------------------------------+
 static void verify_json(peer& connection, const json& source) {
-  for (auto count : {size_t{0}, size_t{1}, size_t{50}, size_t{129},
-                     size_t{137}, size_t{999}, size_t{1}}) {
+  for (auto count : {size_t{0}, size_t{1}, size_t{50}, size_t{129}, size_t{137},
+                     size_t{999}, size_t{1}}) {
     for (int m : {0, 7, -3}) {
       auto path = "/json/" + std::to_string(count) + "?m=" + std::to_string(m);
       // Check ordered mixed-size, mixed-encoding replies on one connection.
-      connection.send("GET " + path + " HTTP/1.1\r\nHost: local\r\n"
-                      "Accept-Encoding: gzip, br\r\n\r\n" + request(path));
+      connection.send("GET " + path +
+                      " HTTP/1.1\r\nHost: local\r\n"
+                      "Accept-Encoding: gzip, br\r\n\r\n" +
+                      request(path));
       check_json(response(connection, true), source, count, m, true);
       check_json(response(connection, true), source, count, m, false);
     }
   }
-  for (auto encoding : {"gzip;q=0", "*;q=0, identity;q=1",
-                        "gzip;q=0.1, identity;q=1"}) {
-    connection.send("GET /json/5?m=2 HTTP/1.1\r\nHost: local\r\n"
-                    "Accept-Encoding: " + std::string(encoding) + "\r\n\r\n");
+  for (auto encoding :
+       {"gzip;q=0", "*;q=0, identity;q=1", "gzip;q=0.1, identity;q=1"}) {
+    connection.send(
+        "GET /json/5?m=2 HTTP/1.1\r\nHost: local\r\n"
+        "Accept-Encoding: " +
+        std::string(encoding) + "\r\n\r\n");
     check_json(response(connection, true), source, 5, 2, false);
   }
-  connection.send("GET /json/1 HTTP/1.1\r\nHost: local\r\n"
-                  "Accept-Encoding: gzip;q=0, identity;q=0\r\n\r\n");
+  connection.send(
+      "GET /json/1 HTTP/1.1\r\nHost: local\r\n"
+      "Accept-Encoding: gzip;q=0, identity;q=0\r\n\r\n");
   require(response(connection, true).status == 406,
           "JSON accepted forbidden encodings");
   connection.send(request("/json/1?m=invalid"));
@@ -428,14 +476,20 @@ int main(int argc, char** argv) {
       names.insert(name.string());
     }
     // Framework HTTP/1.1 scored set, audited against HttpArena's catalog at
-    // ce84005090fa98eedb8f6cc03aebad6a295d4340 (2026-11-27).
-    const std::set<std::string> scored{
-        "baseline", "limited-conn", "async", "latency-10k", "latency-1m",
-        "connections-1m", "connections-1m-tls", "json-comp", "json-tls",
-        "8gbit"};
-    require(std::includes(names.begin(), names.end(), scored.begin(),
-                          scored.end()),
-            "HttpArena driver is missing a scored HTTP/1.1 profile");
+    // 5a160e93418e47a1902e4bdf42763e478209ac1a (2026-12-07).
+    const std::set<std::string> scored{"baseline",
+                                       "limited-conn",
+                                       "async",
+                                       "latency-10k",
+                                       "latency-1m",
+                                       "connections-1m",
+                                       "connections-1m-tls",
+                                       "json-comp",
+                                       "json-tls",
+                                       "8gbit"};
+    require(
+        std::includes(names.begin(), names.end(), scored.begin(), scored.end()),
+        "HttpArena driver is missing a scored HTTP/1.1 profile");
     require(names.size() == metadata["tests"].items().size(),
             "Duplicate HttpArena profile");
     require(
@@ -573,10 +627,12 @@ int main(int argc, char** argv) {
     require(sched_setaffinity(0, sizeof(original), &original) == 0,
             "Cannot restore test CPU affinity");
 #endif
-    std::cout << "HttpArena scored inventory, baseline, pipeline, dynamic async "
-                 "and held connections: PASS\n";
+    std::cout
+        << "HttpArena scored inventory, baseline, pipeline, dynamic async "
+           "and held connections: PASS\n";
 #ifdef DOBA_TOOL_LIBDEFLATE
-    std::cout << "JSON fields, extensions, gzip, TLS, buffer reuse and concurrency: PASS\n";
+    std::cout << "JSON fields, extensions, gzip, TLS, buffer reuse and "
+                 "concurrency: PASS\n";
 #endif
   });
 }

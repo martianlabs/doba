@@ -217,6 +217,9 @@ struct publication_engine {
 };
 }  // namespace
 
+// +===========================================================================+
+// | [>] Windows IOCP processing can dequeue before publication  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Windows IOCP processing can dequeue before publication returns") {
   for (const bool already_due : {false, true}) {
     immediate_seen = false;
@@ -260,6 +263,9 @@ DOBA_TEST("Windows IOCP processing can dequeue before publication returns") {
   }
 }
 
+// +===========================================================================+
+// | [>] Windows timer wake can dequeue before publication       ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Windows timer wake can dequeue before publication returns") {
   namespace detail = tr::detail;
   timer_seen = false;
@@ -296,6 +302,9 @@ DOBA_TEST("Windows timer wake can dequeue before publication returns") {
   DOBA_EXPECT(!ready[1].first);
 }
 
+// +===========================================================================+
+// | [>] Windows keeps deadlines after a failed timer wake       ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Windows keeps deadlines after a failed timer wake publication") {
   namespace detail = tr::detail;
   fail_timer_posts = 2;
@@ -325,6 +334,9 @@ DOBA_TEST("Windows keeps deadlines after a failed timer wake publication") {
   DOBA_EXPECT(!ready[1].first);
 }
 
+// +===========================================================================+
+// | [>] Windows scheduling allocation and publication failures  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "Windows scheduling allocation and publication failures close safely") {
   for (const bool timer : {false, true}) {
@@ -353,6 +365,9 @@ DOBA_TEST(
   }
 }
 
+// +===========================================================================+
+// | [>] Windows creates no sync timer and one timer for many    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Windows creates no sync timer and one timer for many deadlines") {
   timer_creations = 0;
   timer_arms = 0;
@@ -395,6 +410,9 @@ DOBA_TEST("Windows creates no sync timer and one timer for many deadlines") {
   }
 }
 
+// +===========================================================================+
+// | [>] Windows timer wake batches select at most 64 exact      ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Windows timer wake batches select at most 64 exact connections") {
   namespace detail = tr::detail;
   HANDLE port = CreateIoCompletionPort(INVALID_HANDLE_VALUE, nullptr, 0, 1);
@@ -406,7 +424,8 @@ DOBA_TEST("Windows timer wake batches select at most 64 exact connections") {
   tests::scope_exit stop_timer([&] { timer.stop(); });
   auto factory = [] { return publication_engine{}; };
   const auto previous_arms = timer_arms.load();
-  std::vector<std::shared_ptr<detail::context<publication_engine>>> expected_owners;
+  std::vector<std::shared_ptr<detail::context<publication_engine>>>
+      expected_owners;
   std::array<bool, 65> seen{};
   for (unsigned i = 0; i < 65; ++i) {
     auto ctx = std::make_shared<detail::context<publication_engine>>(
@@ -442,6 +461,9 @@ DOBA_TEST("Windows timer wake batches select at most 64 exact connections") {
   DOBA_EXPECT_EQUAL(timer_arms.load(), previous_arms);
 }
 
+// +===========================================================================+
+// | [>] Windows discards a queued timer wake after its          ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Windows discards a queued timer wake after its connection closes") {
   timer_seen = false;
   timed_out = false;

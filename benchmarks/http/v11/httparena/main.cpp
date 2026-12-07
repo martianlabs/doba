@@ -54,8 +54,9 @@
 #endif
 
 #if DOBA_HTTPARENA_FULL
-#include <glaze/glaze.hpp>
 #include <libdeflate.h>
+
+#include <glaze/glaze.hpp>
 
 #include "https_server.h"
 #include "protocol/http/v11/static_file_server.h"
@@ -78,22 +79,33 @@ using martianlabs::doba::protocol::http::helpers;
 #ifndef DOBA_HTTPARENA_GZIP_LEVEL
 #define DOBA_HTTPARENA_GZIP_LEVEL 1
 #endif
-static_assert(DOBA_HTTPARENA_GZIP_LEVEL >= 1 && DOBA_HTTPARENA_GZIP_LEVEL <= 12);
+static_assert(DOBA_HTTPARENA_GZIP_LEVEL >= 1 &&
+              DOBA_HTTPARENA_GZIP_LEVEL <= 12);
 
 // Store extension fields as parsed values, never as cached JSON fragments.
 using json_fields = std::map<std::string, glz::generic_u64, std::less<>>;
 
+// +===========================================================================+
+// | [>] dataset_rating                                             ( struct ) |
+// +---------------------------------------------------------------------------+
 struct dataset_rating {
   std::int64_t score{}, count{};
   json_fields extra;
+  // +=========================================================================+
+  // | [>] glaze                                                    ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct glaze {
     using T = dataset_rating;
-    static constexpr auto value = glz::object("score", &T::score, "count", &T::count);
+    static constexpr auto value =
+        glz::object("score", &T::score, "count", &T::count);
     static constexpr auto unknown_read = &T::extra;
     static constexpr auto unknown_write = &T::extra;
   };
 };
 
+// +===========================================================================+
+// | [>] dataset_item                                               ( struct ) |
+// +---------------------------------------------------------------------------+
 struct dataset_item {
   std::int64_t id{};
   std::string name, category;
@@ -102,17 +114,23 @@ struct dataset_item {
   std::vector<std::string> tags;
   dataset_rating rating;
   json_fields extra;
+  // +=========================================================================+
+  // | [>] glaze                                                    ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct glaze {
     using T = dataset_item;
-    static constexpr auto value = glz::object(
-        "id", &T::id, "name", &T::name, "category", &T::category,
-        "price", &T::price, "quantity", &T::quantity, "active", &T::active,
-        "tags", &T::tags, "rating", &T::rating);
+    static constexpr auto value =
+        glz::object("id", &T::id, "name", &T::name, "category", &T::category,
+                    "price", &T::price, "quantity", &T::quantity, "active",
+                    &T::active, "tags", &T::tags, "rating", &T::rating);
     static constexpr auto unknown_read = &T::extra;
     static constexpr auto unknown_write = &T::extra;
   };
 };
 
+// +===========================================================================+
+// | [>] processed_item                                             ( struct ) |
+// +---------------------------------------------------------------------------+
 struct processed_item {
   std::int64_t id{};
   std::string_view name, category;
@@ -122,17 +140,26 @@ struct processed_item {
   const dataset_rating* rating{};
   std::int64_t total{};
   const json_fields* extra{};
+  // +=========================================================================+
+  // | [>] extensions                                               ( public ) |
+  // +-------------------------------------------------------------------------+
   const json_fields& extensions() const { return *extra; }
+  // +=========================================================================+
+  // | [>] glaze                                                    ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct glaze {
     using T = processed_item;
     static constexpr auto value = glz::object(
-        "id", &T::id, "name", &T::name, "category", &T::category,
-        "price", &T::price, "quantity", &T::quantity, "active", &T::active,
-        "tags", &T::tags, "rating", &T::rating, "total", &T::total);
+        "id", &T::id, "name", &T::name, "category", &T::category, "price",
+        &T::price, "quantity", &T::quantity, "active", &T::active, "tags",
+        &T::tags, "rating", &T::rating, "total", &T::total);
     static constexpr auto unknown_write = &T::extensions;
   };
 };
 
+// +===========================================================================+
+// | [>] json_payload                                               ( struct ) |
+// +---------------------------------------------------------------------------+
 struct json_payload {
   std::span<const processed_item> items;
   std::uint64_t count{};
@@ -246,6 +273,9 @@ bool checked_add(std::int64_t a, std::int64_t b, std::int64_t& result) {
 }
 
 #if DOBA_HTTPARENA_FULL
+// +===========================================================================+
+// | [>] checked_multiply                                         ( function ) |
+// +---------------------------------------------------------------------------+
 bool checked_multiply(std::int64_t a, std::int64_t b, std::int64_t& result) {
   constexpr auto low = std::numeric_limits<std::int64_t>::min();
   constexpr auto high = std::numeric_limits<std::int64_t>::max();
@@ -404,12 +434,11 @@ int main() {
   // not a preallocation; keep the library's other memory/buffering defaults.
   constexpr std::size_t max_connections = 2'000'000;
   policies http_configuration;
-  http_server<> http_server(
-      {.worker_count = workers,
-       .max_connections = max_connections,
-       .ip = "0.0.0.0",
-       .port = port},
-      http_configuration);
+  http_server<> http_server({.worker_count = workers,
+                             .max_connections = max_connections,
+                             .ip = "0.0.0.0",
+                             .port = port},
+                            http_configuration);
   http_server.add_route("GET", "/pipeline", [](const request&, response& res) {
     res.ok_200();
     res.add_header("Content-Type", "text/plain").set_body("ok");
@@ -430,16 +459,17 @@ int main() {
       if (state.complete) return true;
     }
   };
-  http_server.add_route("OPTIONS", "/spec",
-                        [discard_body](const request& req, response& res) {
-                          if (!discard_body(req)) {
-                            res.bad_request_400();
-                            return;
-                          }
-                          res.ok_200().add_header("Allow", "GET, HEAD, POST, OPTIONS");
-                        });
+  http_server.add_route(
+      "OPTIONS", "/spec", [discard_body](const request& req, response& res) {
+        if (!discard_body(req)) {
+          res.bad_request_400();
+          return;
+        }
+        res.ok_200().add_header("Allow", "GET, HEAD, POST, OPTIONS");
+      });
   const auto echo_body = [](const request& req, response& res) {
-    res.ok_200().add_header("Content-Type", "application/octet-stream")
+    res.ok_200()
+        .add_header("Content-Type", "application/octet-stream")
         .set_body(req.get_body_reader());
   };
   http_server.add_route("POST", "/spec", echo_body);
@@ -454,7 +484,10 @@ int main() {
     std::string body;
     for (std::size_t index = 0; index < req.get_headers_length(); ++index) {
       const auto header = req.get_header(index);
-      body.append(header.first).append(": ").append(header.second).push_back('\n');
+      body.append(header.first)
+          .append(": ")
+          .append(header.second)
+          .push_back('\n');
     }
     res.ok_200().add_header("Content-Type", "text/plain").set_body(body);
   };
@@ -544,8 +577,9 @@ int main() {
         res.bad_request_400().set_body("total overflow");
         return;
       }
-      items[i] = {item.id, item.name, item.category, item.price, item.quantity,
-                  item.active, item.tags, &item.rating, total, &item.extra};
+      items[i] = {item.id,       item.name,   item.category, item.price,
+                  item.quantity, item.active, item.tags,     &item.rating,
+                  total,         &item.extra};
     }
     body.clear();
     if (glz::write_json(json_payload{items, count}, body)) {

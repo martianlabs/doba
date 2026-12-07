@@ -134,7 +134,8 @@ if(NOT WIN32)
   )
   foreach(required IN ITEMS doba_unit_tests doba_integration_tests
       doba_test_diagnostics_tests doba_stream_integrity_tests
-      doba_qualification_tests doba_http_policy_tests doba_transport_policy_tests
+      doba_qualification_tests doba_http_policy_tests
+        doba_transport_policy_tests
       doba_security_model_tests doba_resource_contract_tests
       doba_common_resource_tests doba_signaler_contract_tests
       doba_linux_transport_tests doba_linux_accept_error_tests
@@ -162,7 +163,8 @@ if(WIN32)
   foreach(required IN ITEMS doba_windows_processing_tests
       doba_network_fault_tests
       doba_test_diagnostics_tests doba_stream_integrity_tests
-      doba_qualification_tests doba_http_policy_tests doba_transport_policy_tests
+      doba_qualification_tests doba_http_policy_tests
+        doba_transport_policy_tests
       doba_security_model_tests doba_resource_contract_tests
       doba_common_resource_tests doba_signaler_contract_tests)
     if(NOT registered MATCHES "Test +#[0-9]+: ${required}(\n|$)")

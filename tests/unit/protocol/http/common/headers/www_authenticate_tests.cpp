@@ -133,9 +133,12 @@ DOBA_TEST("check accepts challenge transitions") {
 // +---------------------------------------------------------------------------+
 DOBA_TEST("check rejects challenge transitions") {
   constexpr std::string_view cases[] = {
-      "a=b",           "Scheme token, a=b",
-      "Scheme, a=b",   "Scheme a=b, Other token, c=d",
-      "Scheme\ttoken", "Scheme a=\"x\"z",
+      "a=b",
+      "Scheme token, a=b",
+      "Scheme, a=b",
+      "Scheme a=b, Other token, c=d",
+      "Scheme\ttoken",
+      "Scheme a=\"x\"z",
       "Scheme a=b, Other, c=d",
       "Scheme a=b, Other, Third, c=d",
   };

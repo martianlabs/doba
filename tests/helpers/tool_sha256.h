@@ -99,6 +99,9 @@ inline std::string sha256(std::string input) {
   return output.str();
 }
 
+// +===========================================================================+
+// | [>] source_hashes                                            ( function ) |
+// +---------------------------------------------------------------------------+
 inline json source_hashes(const fs::path& root,
                           std::initializer_list<const char*> directories) {
   json result(json::object{});

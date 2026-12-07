@@ -63,7 +63,8 @@ DOBA_TEST("detection rejects a body one byte above its configured limit") {
       "POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 4\r\n\r\n1234";
   input = allowed;
   const auto accepted = exact.deserialize(input);
-  DOBA_EXPECT_EQUAL(accepted.code, protocol::deserialization_status::kSucceeded);
+  DOBA_EXPECT_EQUAL(accepted.code,
+                    protocol::deserialization_status::kSucceeded);
   DOBA_EXPECT(accepted.request.has_value());
   DOBA_EXPECT(input.empty());
   DOBA_EXPECT(accepted.request->has_body_reader());
@@ -73,7 +74,8 @@ DOBA_TEST("detection rejects a body one byte above its configured limit") {
   DOBA_EXPECT(!state.has_error && state.complete);
   DOBA_EXPECT_EQUAL(state.produced, bytes.size());
   DOBA_EXPECT_EQUAL(
-      std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+      std::string_view(reinterpret_cast<const char*>(bytes.data()),
+                       bytes.size()),
       "1234");
 }
 

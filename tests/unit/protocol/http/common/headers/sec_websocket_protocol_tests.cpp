@@ -118,10 +118,9 @@ DOBA_TEST("check rejects protocol list boundaries") {
     DOBA_EXPECT(!sec_websocket_protocol::check(source));
   }
   for (const auto invalid : {"bad/protocol", "bad=1", "\"bad\""}) {
-    for (const auto& value : {
-             std::string(invalid) + ",second,third",
-             "first," + std::string(invalid) + ",third",
-             "first,second," + std::string(invalid)}) {
+    for (const auto& value : {std::string(invalid) + ",second,third",
+                              "first," + std::string(invalid) + ",third",
+                              "first,second," + std::string(invalid)}) {
       martianlabs::doba::tests::unit::test_helper::set_context(value);
       DOBA_EXPECT(!sec_websocket_protocol::check(value));
     }

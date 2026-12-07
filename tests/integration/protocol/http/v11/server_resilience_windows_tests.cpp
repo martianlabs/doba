@@ -36,12 +36,12 @@
 #include <vector>
 
 #include "../../../../helpers/concurrency.h"
+#include "../../../../helpers/tool_response.h"
 #include "http_server.h"
 #include "resilience_resources.h"
 #include "tcpip_client.h"
 #include "test_helper.h"
 #include "wait_count.h"
-#include "../../../../helpers/tool_response.h"
 
 namespace {
 // /////////////////////////////////////////////////////////////////////////////
@@ -127,9 +127,15 @@ struct cycle_state {
 // /////////////////////////////////////////////////////////////////////////////
 template <typename Peer>
 std::string receive_body(Peer& client, std::size_t capacity) {
+  // +=========================================================================+
+  // | [>] stream                                                   ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct stream {
     Peer& peer;
     std::size_t capacity;
+    // +=======================================================================+
+    // | [>] receive                                                ( public ) |
+    // +-----------------------------------------------------------------------+
     std::string receive(std::size_t count) {
       auto bytes = peer.receive((std::min)(count, capacity));
       require(bytes.has_value(), "resilience response truncated");

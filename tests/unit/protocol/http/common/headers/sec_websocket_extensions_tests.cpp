@@ -102,11 +102,10 @@ DOBA_TEST("check handles string view boundaries") {
   // RFC 6455: the decoded quoted value must be an HTTP token.
   constexpr std::string_view punctuation = "!#$%&'*+-.^_`|~";
   for (unsigned int byte = 0; byte <= 255; ++byte) {
-    const bool expected = (byte >= '0' && byte <= '9') ||
-                          (byte >= 'A' && byte <= 'Z') ||
-                          (byte >= 'a' && byte <= 'z') ||
-                          punctuation.find(static_cast<char>(byte)) !=
-                              std::string_view::npos;
+    const bool expected =
+        (byte >= '0' && byte <= '9') || (byte >= 'A' && byte <= 'Z') ||
+        (byte >= 'a' && byte <= 'z') ||
+        punctuation.find(static_cast<char>(byte)) != std::string_view::npos;
     for (bool escaped : {false, true}) {
       std::string value = "x;flag;p=\"";
       if (escaped) value += '\\';
@@ -142,19 +141,21 @@ DOBA_TEST("check accepts extension parameter boundaries") {
 // +---------------------------------------------------------------------------+
 DOBA_TEST("check rejects extension parameter boundaries") {
   constexpr std::string_view cases[] = {
-      "x;p=\"\"", "x;p=\"a,b\"", "x;p=\"a;b\"", "x;p=\"a b\"",
-      "x;p=\"a\\\"b\"", "x;p=\"a\\\\b\"", "x;", "x;;flag", "x; ", "x; ;p=v",
-      "x;p= v", "x;p=\"v\"junk", "x;p=\"v\\", "x;p=v y", "x;p=v, y;=z",
+      "x;p=\"\"",    "x;p=\"a,b\"",    "x;p=\"a;b\"",
+      "x;p=\"a b\"", "x;p=\"a\\\"b\"", "x;p=\"a\\\\b\"",
+      "x;",          "x;;flag",        "x; ",
+      "x; ;p=v",     "x;p= v",         "x;p=\"v\"junk",
+      "x;p=\"v\\",   "x;p=v y",        "x;p=v, y;=z",
   };
   for (const auto source : cases) {
     martianlabs::doba::tests::unit::test_helper::set_context(source);
     DOBA_EXPECT(!sec_websocket_extensions::check(source));
   }
   for (const auto invalid : {"bad;p=", "bad;=value", "bad;p=\"x\"junk"}) {
-    for (const auto& value : {
-             std::string(invalid) + ",second;flag,third;p=v",
-             "first;flag," + std::string(invalid) + ",third;p=v",
-             "first;flag,second;p=v," + std::string(invalid)}) {
+    for (const auto& value :
+         {std::string(invalid) + ",second;flag,third;p=v",
+          "first;flag," + std::string(invalid) + ",third;p=v",
+          "first;flag,second;p=v," + std::string(invalid)}) {
       martianlabs::doba::tests::unit::test_helper::set_context(value);
       DOBA_EXPECT(!sec_websocket_extensions::check(value));
     }

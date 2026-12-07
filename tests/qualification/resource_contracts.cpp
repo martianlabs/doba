@@ -1,43 +1,78 @@
+//                              _       _
+//                           __| | ___ | |__   __ _
+//                          / _` |/ _ \| '_ \ / _` |
+//                         | (_| | (_) | |_) | (_| |
+//                          \__,_|\___/|_.__/ \__,_|
+//
+//                              Apache License
+//                        Version 2.0, January 2004
+//                     http://www.apache.org/licenses/LICENSE-2.0
+//
 // Copyright 2026 martianLabs
-// SPDX-License-Identifier: Apache-2.0
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+// implied. See the License for the specific language governing
+// permissions and limitations under the License.
 
 // Allocation replacement belongs only to this isolated process. Normal runners
-// and production binaries do not link it. Fixtures are prepared before watching.
+// and production binaries do not link it. Fixtures are prepared before
+// watching.
 #include <atomic>
 #include <cstdlib>
 #include <limits>
 #include <new>
 
-#include "http_server.h"
-#include "transport/send_state.h"
 #include "../helpers/tool_peer.h"
 #include "../helpers/tool_response.h"
 #include "../unit/helpers/engine_probe.h"
 #include "../unit/helpers/tcp_policy_engine.h"
+#include "http_server.h"
+#include "transport/send_state.h"
 
 #ifdef _WIN32
-#include <tlhelp32.h>
 #include <malloc.h>
+#include <tlhelp32.h>
 #endif
 
 namespace allocation_probe {
 std::atomic<bool> enabled{false};
 std::atomic<std::size_t> largest{0}, total{0}, calls{0};
+// +===========================================================================+
+// | [>] record                                                   ( function ) |
+// +---------------------------------------------------------------------------+
 void record(std::size_t size) noexcept {
   if (!enabled.load(std::memory_order_relaxed)) return;
   calls.fetch_add(1, std::memory_order_relaxed);
   total.fetch_add(size, std::memory_order_relaxed);
   auto previous = largest.load(std::memory_order_relaxed);
   while (previous < size && !largest.compare_exchange_weak(
-                                previous, size, std::memory_order_relaxed)) {}
+                                previous, size, std::memory_order_relaxed)) {
+  }
 }
+// +===========================================================================+
+// | [>] begin                                                    ( function ) |
+// +---------------------------------------------------------------------------+
 void begin() {
   largest = 0;
   total = 0;
   calls = 0;
   enabled = true;
 }
+// +===========================================================================+
+// | [>] end                                                      ( function ) |
+// +---------------------------------------------------------------------------+
 void end() { enabled = false; }
+// +===========================================================================+
+// | [>] allocate                                                 ( function ) |
+// +---------------------------------------------------------------------------+
 void* allocate(std::size_t size, std::size_t alignment = 0) {
   void* result = nullptr;
   for (;;) {
@@ -59,6 +94,9 @@ void* allocate(std::size_t size, std::size_t alignment = 0) {
   record(size);
   return result;
 }
+// +===========================================================================+
+// | [>] aligned_free                                             ( function ) |
+// +---------------------------------------------------------------------------+
 void aligned_free(void* value) noexcept {
 #ifdef _WIN32
   _aligned_free(value);
@@ -80,12 +118,23 @@ void aligned_free(void* value) noexcept {
 #ifdef DOBA_RESOURCE_TSAN
 // TSan owns strong new/delete definitions. Its allocator hook observes these
 // requests without replacing or disabling the sanitizer's implementations.
-extern "C" void __sanitizer_malloc_hook(const volatile void*, std::size_t size) {
+// +===========================================================================+
+// | [>] __sanitizer_malloc_hook                                  ( function ) |
+// +---------------------------------------------------------------------------+
+extern "C" void __sanitizer_malloc_hook(const volatile void*,
+                                        std::size_t size) {
   allocation_probe::record(size);
 }
 #else
-void* operator new(std::size_t size) { return allocation_probe::allocate(size); }
-void* operator new[](std::size_t size) { return allocation_probe::allocate(size); }
+// +===========================================================================+
+// | [>] OPERATORs                                                 ( section ) |
+// +---------------------------------------------------------------------------+
+void* operator new(std::size_t size) {
+  return allocation_probe::allocate(size);
+}
+void* operator new[](std::size_t size) {
+  return allocation_probe::allocate(size);
+}
 void operator delete(void* value) noexcept { std::free(value); }
 void operator delete[](void* value) noexcept { std::free(value); }
 void operator delete(void* value, std::size_t) noexcept { std::free(value); }
@@ -118,14 +167,21 @@ namespace tr = transport;
 using probe = tests::unit::engine_probe;
 
 // Stop recording before checks/logging allocate their own strings.
+// +===========================================================================+
+// | [>] bounded                                                  ( function ) |
+// +---------------------------------------------------------------------------+
 void bounded(std::size_t maximum, std::size_t sum, const char* contract) {
   allocation_probe::end();
   const auto largest = allocation_probe::largest.load();
   const auto total = allocation_probe::total.load();
-  std::cout << contract << ": largest=" << largest << "; total=" << total << '\n';
+  std::cout << contract << ": largest=" << largest << "; total=" << total
+            << '\n';
   require(largest <= maximum && total <= sum, contract);
 }
 
+// +===========================================================================+
+// | [>] calibration                                              ( function ) |
+// +---------------------------------------------------------------------------+
 void calibration() {
   allocation_probe::begin();
   void* first = ::operator new(65537);
@@ -138,6 +194,9 @@ void calibration() {
           "Allocation observer did not record calibrated sizes");
 }
 
+// +===========================================================================+
+// | [>] decoder_limits                                           ( function ) |
+// +---------------------------------------------------------------------------+
 void decoder_limits() {
   http::policies limits;
   limits.max_request_head_size = limits.max_response_head_size =
@@ -154,13 +213,16 @@ void decoder_limits() {
           "Maximum-limit decoder positive control");
 }
 
+// +===========================================================================+
+// | [>] rejected_head                                            ( function ) |
+// +---------------------------------------------------------------------------+
 void rejected_head() {
   http::policies limits;
   limits.max_request_head_size = 64;
   for (bool complete : {false, true}) {
-    const std::string wire = "GET / HTTP/1.1\r\nHost: a\r\nX: " +
-                             std::string(1024 * 1024, 'x') +
-                             (complete ? "\r\n\r\n" : "");
+    const std::string wire =
+        "GET / HTTP/1.1\r\nHost: a\r\nX: " + std::string(1024 * 1024, 'x') +
+        (complete ? "\r\n\r\n" : "");
     http::decoder<http::request, http::response> decoder(limits);
     std::string_view first(wire.data(), 20);
     require(decoder.deserialize(first).code ==
@@ -171,12 +233,15 @@ void rejected_head() {
     auto result = decoder.deserialize(rest);
     bounded(4096, 16384, "Oversized head retention before rejection");
     require(result.code == protocol::deserialization_status::kInvalidSource &&
-                result.response && result.response->serialize().head.starts_with(
-                                       "HTTP/1.1 431 "),
+                result.response &&
+                result.response->serialize().head.starts_with("HTTP/1.1 431 "),
             "Oversized head rejection");
   }
 }
 
+// +===========================================================================+
+// | [>] engine_limits                                            ( function ) |
+// +---------------------------------------------------------------------------+
 void engine_limits() {
   probe::router routes;
   http::policies limits;
@@ -191,19 +256,24 @@ void engine_limits() {
   bounded(65536, 65536, "HTTP engine construction with maximum limits");
 }
 
+// +===========================================================================+
+// | [>] pending_copy                                             ( function ) |
+// +---------------------------------------------------------------------------+
 void pending_copy() {
   constexpr std::size_t size = 131072;
   const std::string payload(size, 'q');
   const auto owner = std::make_shared<const std::string>("held");
   probe::router routes;
-  routes.add("GET", "/held", [&](const probe::request&, probe::response& reply) {
-    reply.ok_200().set_body(common::reader::shared(
-                               owner, std::as_bytes(std::span(*owner))),
-                           owner->size());
-  });
-  routes.add("GET", "/large", [&](const probe::request&, probe::response& reply) {
-    reply.ok_200().set_header("Date", "fixed").set_body(payload);
-  });
+  routes.add(
+      "GET", "/held", [&](const probe::request&, probe::response& reply) {
+        reply.ok_200().set_body(
+            common::reader::shared(owner, std::as_bytes(std::span(*owner))),
+            owner->size());
+      });
+  routes.add("GET", "/large",
+             [&](const probe::request&, probe::response& reply) {
+               reply.ok_200().set_header("Date", "fixed").set_body(payload);
+             });
   for (bool accepted : {true, false}) {
     http::policies limits;
     limits.max_pending_response_bytes = accepted ? size + 4096 : 64;
@@ -231,18 +301,26 @@ void pending_copy() {
   }
 }
 
+// +===========================================================================+
+// | [>] transport_construction                                   ( function ) |
+// +---------------------------------------------------------------------------+
 void transport_construction() {
   auto factory = [] { return tests::unit::policy_engine{}; };
   for (int backlog : {0, 1, std::numeric_limits<int>::max()}) {
     tr::tcp_policies settings;
     settings.listen_backlog = backlog;
-    settings.receive_buffer_capacity = settings.max_buffered_send_bytes = 1048576;
+    settings.receive_buffer_capacity = settings.max_buffered_send_bytes =
+        1048576;
     allocation_probe::begin();
-    tr::tcp<tests::unit::policy_engine, decltype(factory)> value(settings, factory);
+    tr::tcp<tests::unit::policy_engine, decltype(factory)> value(settings,
+                                                                 factory);
     bounded(65536, 65536, "TCP construction without connection buffers");
   }
 }
 
+// +===========================================================================+
+// | [>] send_blocks                                              ( function ) |
+// +---------------------------------------------------------------------------+
 void send_blocks() {
   const std::string payload(131073, 'x');
   for (std::size_t capacity : {1u, 127u, 8192u}) {
@@ -261,6 +339,9 @@ void send_blocks() {
   }
 }
 
+// +===========================================================================+
+// | [>] reused_body                                              ( function ) |
+// +---------------------------------------------------------------------------+
 void reused_body() {
   std::string input(131073, '\0');
   for (std::size_t i = 0; i < input.size(); ++i)
@@ -269,8 +350,8 @@ void reused_body() {
   body.reserve(input.size());
   auto reply = http::response::from(4096, input.size(), head, body);
   reply.ok_200();
-  auto source = http::body::reader::raw(std::as_bytes(std::span(input)),
-                                        input.size());
+  auto source =
+      http::body::reader::raw(std::as_bytes(std::span(input)), input.size());
   allocation_probe::begin();
   reply.set_body(&source);
   bounded(0, 0, "Borrowed body reuses reserved response storage");
@@ -286,28 +367,50 @@ void reused_body() {
           "Borrowed source was not consumed");
 }
 
+// +===========================================================================+
+// | [>] echo_engine                                                ( struct ) |
+// +---------------------------------------------------------------------------+
 struct echo_engine {
   using policies_type = int;
   protocol::send_delegate output;
+  // +=========================================================================+
+  // | [>] set_on_send                                              ( public ) |
+  // +-------------------------------------------------------------------------+
   void set_on_send(protocol::send_delegate value) { output = std::move(value); }
+  // +=========================================================================+
+  // | [>] set_on_close                                             ( public ) |
+  // +-------------------------------------------------------------------------+
   void set_on_close(std::function<void()>) {}
+  // +=========================================================================+
+  // | [>] on_bytes_received                                        ( public ) |
+  // +-------------------------------------------------------------------------+
   protocol::processing_result on_bytes_received(std::string_view input) {
     output(input, {}, nullptr);
     return {};
   }
+  // +=========================================================================+
+  // | [>] on_processing_turn                                       ( public ) |
+  // +-------------------------------------------------------------------------+
   protocol::processing_result on_processing_turn(bool) { return {}; }
 };
 
+// +===========================================================================+
+// | [>] rejected_connection                                      ( function ) |
+// +---------------------------------------------------------------------------+
 void rejected_connection() {
   std::atomic<unsigned> created{0};
-  auto factory = [&] { ++created; return echo_engine{}; };
+  auto factory = [&] {
+    ++created;
+    return echo_engine{};
+  };
   const auto port = peer::available_port();
   tr::tcp<echo_engine, decltype(factory)> value(
       {.receive_buffer_capacity = 1048576,
        .worker_count = 1,
        .max_connections = 1,
        .ip = "127.0.0.1",
-       .port = std::to_string(port)}, factory);
+       .port = std::to_string(port)},
+      factory);
   value.start();
   try {
     peer live(port);
@@ -346,6 +449,9 @@ void rejected_connection() {
   value.stop();
 }
 
+// +===========================================================================+
+// | [>] thread_count                                             ( function ) |
+// +---------------------------------------------------------------------------+
 std::size_t thread_count() {
 #ifdef _WIN32
   const auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
@@ -367,20 +473,40 @@ std::size_t thread_count() {
 #endif
 }
 
+// +===========================================================================+
+// | [>] failing_transport                                          ( struct ) |
+// +---------------------------------------------------------------------------+
 template <typename Engine, typename Factory>
 struct failing_transport {
   using policies_type = bool;
   failing_transport(bool, Factory) {}
+  // +=========================================================================+
+  // | [>] set_on_connection                                        ( public ) |
+  // +-------------------------------------------------------------------------+
   void set_on_connection(std::function<void()>) {}
+  // +=========================================================================+
+  // | [>] set_on_disconnection                                     ( public ) |
+  // +-------------------------------------------------------------------------+
   void set_on_disconnection(std::function<void()>) {}
-  void start() { throw std::runtime_error("controlled transport start failure"); }
+  // +=========================================================================+
+  // | [>] start                                                    ( public ) |
+  // +-------------------------------------------------------------------------+
+  void start() {
+    throw std::runtime_error("controlled transport start failure");
+  }
+  // +=========================================================================+
+  // | [>] stop                                                     ( public ) |
+  // +-------------------------------------------------------------------------+
   void stop() {}
 };
 
+// +===========================================================================+
+// | [>] failed_start                                             ( function ) |
+// +---------------------------------------------------------------------------+
 void failed_start() {
   using server = http_server<http::request, http::response, probe::router,
-                            http::engine<http::request, http::response>,
-                            failing_transport>;
+                             http::engine<http::request, http::response>,
+                             failing_transport>;
   auto& date = common::date_server::get();
   date.start();
   date.stop();
@@ -389,7 +515,8 @@ void failed_start() {
     const auto deadline = clock::now() + 2s;
     while (thread_count() != expected && clock::now() < deadline)
       std::this_thread::sleep_for(1ms);
-    require(thread_count() == expected, "Failed start retained date thread/owner");
+    require(thread_count() == expected,
+            "Failed start retained date thread/owner");
   };
   for (bool another_owner : {false, true}) {
     if (another_owner) date.start();
@@ -414,6 +541,9 @@ void failed_start() {
 }
 }  // namespace
 
+// +===========================================================================+
+// | [>] main                                                  ( entry-point ) |
+// +---------------------------------------------------------------------------+
 int main(int argc, char** argv) {
   return martianlabs::doba::tests::tools::guarded([&] {
     require(argc <= 2, "Expected optional resource scenario");
@@ -422,10 +552,14 @@ int main(int argc, char** argv) {
     calibration();
     for (const auto& [name, function] :
          std::initializer_list<std::pair<const char*, void (*)()>>{
-             {"decoder", decoder_limits}, {"head", rejected_head},
-             {"engine", engine_limits}, {"pending", pending_copy},
-             {"transport", transport_construction}, {"send", send_blocks},
-             {"body", reused_body}, {"admission", rejected_connection},
+             {"decoder", decoder_limits},
+             {"head", rejected_head},
+             {"engine", engine_limits},
+             {"pending", pending_copy},
+             {"transport", transport_construction},
+             {"send", send_blocks},
+             {"body", reused_body},
+             {"admission", rejected_connection},
              {"date", failed_start}}) {
       if (selected != "all" && selected != name) continue;
       matched = true;

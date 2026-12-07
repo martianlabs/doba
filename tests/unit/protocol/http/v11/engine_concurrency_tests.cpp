@@ -25,16 +25,16 @@
 #include <array>
 #include <chrono>
 #include <coroutine>
-#include <memory>
 #include <initializer_list>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
 
+#include "../../../../helpers/tool_response.h"
 #include "engine_probe.h"
 #include "test_helper.h"
-#include "../../../../helpers/tool_response.h"
 
 // /////////////////////////////////////////////////////////////////////////////
 // +---------------------------------------------------------------------------+
@@ -54,8 +54,14 @@ using common::task;
 using common::yield;
 using namespace std::chrono_literals;
 
+// +===========================================================================+
+// | [>] wire_stream                                                ( struct ) |
+// +---------------------------------------------------------------------------+
 struct wire_stream {
   std::string_view remaining;
+  // +=========================================================================+
+  // | [>] receive                                                  ( public ) |
+  // +-------------------------------------------------------------------------+
   std::string receive(std::size_t count) {
     const auto piece = remaining.substr(0, count);
     remaining.remove_prefix(piece.size());
@@ -63,6 +69,9 @@ struct wire_stream {
   }
 };
 // Parse independently of doba's serializer and consume the complete pipeline.
+// +===========================================================================+
+// | [>] expect_responses                                         ( function ) |
+// +---------------------------------------------------------------------------+
 void expect_responses(
     std::string_view wire,
     std::initializer_list<std::pair<int, std::string_view>> expected) {
@@ -77,12 +86,21 @@ void expect_responses(
       stream.remaining.empty(), "Unexpected trailing engine response bytes");
 }
 
+// +===========================================================================+
+// | [>] frame_lifetime                                             ( struct ) |
+// +---------------------------------------------------------------------------+
 struct frame_lifetime {
   int& destroyed;
+  // +=========================================================================+
+  // | [>] frame_lifetime                                           ( public ) |
+  // +-------------------------------------------------------------------------+
   ~frame_lifetime() { ++destroyed; }
 };
 }  // namespace
 
+// +===========================================================================+
+// | [>] same connection starts several independent waits        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "same connection starts several independent waits before completion") {
   router routes;
@@ -100,7 +118,8 @@ DOBA_TEST(
   DOBA_EXPECT_EQUAL(started, 3);
   DOBA_EXPECT_EQUAL(completed, 0);
   DOBA_EXPECT(current.outputs.empty());
-  DOBA_EXPECT(current.needs.turn_at.has_value() || current.needs.turn_requested);
+  DOBA_EXPECT(current.needs.turn_at.has_value() ||
+              current.needs.turn_requested);
   // All sleeps were registered before this time, so one turn can finish all
   // three.
   std::this_thread::sleep_until(admitted + 5ms);
@@ -110,9 +129,11 @@ DOBA_TEST(
   DOBA_EXPECT_EQUAL(current.closes, 0);
 
   expect_responses(current.wire, {{200, "done"}, {200, "done"}, {200, "done"}});
-
 }
 
+// +===========================================================================+
+// | [>] later completions wait for earlier wire order without   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "later completions wait for earlier wire order without stalling sync") {
   router routes;
@@ -150,10 +171,13 @@ DOBA_TEST(
   DOBA_EXPECT(current.outputs[1].ends_with("second"));
   DOBA_EXPECT(current.outputs[2].ends_with("sync"));
 
-  expect_responses(current.wire, {{200, "first"}, {200, "second"}, {200, "sync"}});
-
+  expect_responses(current.wire,
+                   {{200, "first"}, {200, "second"}, {200, "sync"}});
 }
 
+// +===========================================================================+
+// | [>] yielded work preserves sibling deadline and other       ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("yielded work preserves sibling deadline and other connections") {
   router routes;
   int sleepers = 0, fast = 0;
@@ -188,9 +212,11 @@ DOBA_TEST("yielded work preserves sibling deadline and other connections") {
   DOBA_EXPECT_EQUAL(current.needs.turn_at, due);
 
   expect_responses(other.wire, {{200, "fast"}});
-
 }
 
+// +===========================================================================+
+// | [>] busy terminal source gates emission but allows          ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "busy terminal source gates emission but allows eligible task progress") {
   router routes;
@@ -222,9 +248,11 @@ DOBA_TEST(
   DOBA_EXPECT_EQUAL(current.closes, 0);
 
   expect_responses(current.wire, {{200, large}, {200, "later"}});
-
 }
 
+// +===========================================================================+
+// | [>] busy output preserves both runnable work and future     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("busy output preserves both runnable work and future deadlines") {
   router routes;
   routes.add("GET", "/source", [](const request&, response& res) {
@@ -255,9 +283,11 @@ DOBA_TEST("busy output preserves both runnable work and future deadlines") {
 
   expect_responses(current.wire, {{200, std::string(32768, 'x')}});
   DOBA_EXPECT_EQUAL(current.outputs.size(), 1U);
-
 }
 
+// +===========================================================================+
+// | [>] turn budget bounds starts and fairly resumes all        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("turn budget bounds starts and fairly resumes all yielded siblings") {
   for (std::size_t budget : {1U, 2U, 3U}) {
     router routes;
@@ -292,6 +322,9 @@ DOBA_TEST("turn budget bounds starts and fairly resumes all yielded siblings") {
   }
 }
 
+// +===========================================================================+
+// | [>] ordered close cancels already started successors        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("ordered close cancels already started successors exactly once") {
   router routes;
   auto token = std::make_shared<int>(0);
@@ -330,7 +363,8 @@ DOBA_TEST("ordered close cancels already started successors exactly once") {
   DOBA_EXPECT(current.outputs[0].ends_with("first"));
   DOBA_EXPECT(current.outputs[1].starts_with("HTTP/1.1 500"));
 
-  expect_responses(current.wire, {{200, "first"}, {500, "Internal Server Error"}});
+  expect_responses(current.wire,
+                   {{200, "first"}, {500, "Internal Server Error"}});
   current.turn();
   current.receive(probe::get("/last"));
   DOBA_EXPECT_EQUAL(current.closes, 1);
@@ -338,9 +372,11 @@ DOBA_TEST("ordered close cancels already started successors exactly once") {
   DOBA_EXPECT_EQUAL(finished, 0);
   DOBA_EXPECT_EQUAL(destroyed, 1);
   DOBA_EXPECT_EQUAL(current.outputs.size(), 2U);
-
 }
 
+// +===========================================================================+
+// | [>] engine destruction cancels all pending frames and late  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine destruction cancels all pending frames and late turns stop") {
   router routes;
   auto token = std::make_shared<int>(0);
@@ -379,9 +415,11 @@ DOBA_TEST("engine destruction cancels all pending frames and late turns stop") {
   DOBA_EXPECT_EQUAL(closed.wire, wire);
   DOBA_EXPECT_EQUAL(starts, 3);
   expect_responses(closed.wire, {{200, "closed"}});
-
 }
 
+// +===========================================================================+
+// | [>] interim and final responses retain the same ordered     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "interim and final responses retain the same ordered request record") {
   router routes;
@@ -414,9 +452,13 @@ DOBA_TEST(
   parsed_interim.insert(parsed_interim.size() - 2, "Content-Length: 0\r\n");
   expect_responses(parsed_interim, {{200, ""}});
   expect_responses(current.outputs[2], {{200, "uploaded"}});
-  DOBA_EXPECT_EQUAL(current.wire, current.outputs[0] + current.outputs[1] + current.outputs[2]);
+  DOBA_EXPECT_EQUAL(current.wire, current.outputs[0] + current.outputs[1] +
+                                      current.outputs[2]);
 }
 
+// +===========================================================================+
+// | [>] sibling deadlines keep advancing during another         ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("sibling deadlines keep advancing during another handler resume") {
   router routes;
   clock_type::time_point release_at;
@@ -450,9 +492,11 @@ DOBA_TEST("sibling deadlines keep advancing during another handler resume") {
   DOBA_EXPECT(!current.needs.turn_at);
 
   expect_responses(current.wire, {{200, "work"}, {200, "sleep"}});
-
 }
 
+// +===========================================================================+
+// | [>] concurrent typed route arguments outlive RX reuse and   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "concurrent typed route arguments outlive RX reuse and sibling starts") {
   router routes;
@@ -476,9 +520,11 @@ DOBA_TEST(
   DOBA_EXPECT(current.outputs[1].ends_with("beta:local"));
 
   expect_responses(current.wire, {{200, "alpha:local"}, {200, "beta:local"}});
-
 }
 
+// +===========================================================================+
+// | [>] engine rejects unsupported suspension before            ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine rejects unsupported suspension before publishing a handle") {
   router routes;
   routes.add("GET", "/bad", [](const request&, response&) -> task<> {
@@ -505,5 +551,4 @@ DOBA_TEST("engine rejects unsupported suspension before publishing a handle") {
   DOBA_EXPECT_EQUAL(current.outputs.size(), 1U);
   DOBA_EXPECT(!current.needs.turn_at);
   DOBA_EXPECT(!current.needs.turn_after_output_drained);
-
 }

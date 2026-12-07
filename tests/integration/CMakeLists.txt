@@ -122,7 +122,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_include_directories(doba_signaler_contract_tests PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/helpers")
   target_link_libraries(doba_signaler_contract_tests PRIVATE doba_headers)
-  add_test(NAME doba_signaler_contract_tests COMMAND doba_signaler_contract_tests)
+  add_test(NAME doba_signaler_contract_tests COMMAND
+    doba_signaler_contract_tests)
   set_tests_properties(doba_signaler_contract_tests PROPERTIES TIMEOUT 10)
 
   add_test(NAME doba_linux_transport_tests

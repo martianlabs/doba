@@ -37,6 +37,9 @@ namespace auth = martianlabs::doba::protocol::http::auth;
 using martianlabs::doba::protocol::http::target;
 using martianlabs::doba::protocol::http::v11::request;
 
+// +===========================================================================+
+// | [>] credentials                                              ( function ) |
+// +---------------------------------------------------------------------------+
 request credentials(
     std::vector<std::pair<std::string_view, std::string_view>> headers) {
   return request::from("GET", "/", target::kOriginForm, std::move(headers), {},
@@ -131,11 +134,14 @@ DOBA_TEST("Basic rejects malformed credentials before calling validator") {
 // | [>] Basic allows empty user and password                    ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("Basic allows empty user and password") {
+  // +=========================================================================+
+  // | [>] fixture                                                  ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct fixture {
     std::string_view encoded, user, password;
   };
-  const fixture inputs[] = {{"Og==", "", ""}, {"OnA=", "", "p"},
-                            {"YTo=", "a", ""}};
+  const fixture inputs[] = {
+      {"Og==", "", ""}, {"OnA=", "", "p"}, {"YTo=", "a", ""}};
   for (const auto& input : inputs) {
     int calls = 0;
     std::string seen_user, seen_password;
@@ -232,38 +238,35 @@ DOBA_TEST("Basic escapes realm and rejects control characters") {
 DOBA_TEST("Basic preserves credential octets without conversion") {
   // Fixed standard Base64 vectors for a:<byte>, in byte order 0..255.
   const std::string_view encoded[] = {
-      "YToA", "YToB", "YToC", "YToD", "YToE", "YToF", "YToG", "YToH",
-      "YToI", "YToJ", "YToK", "YToL", "YToM", "YToN", "YToO", "YToP",
-      "YToQ", "YToR", "YToS", "YToT", "YToU", "YToV", "YToW", "YToX",
-      "YToY", "YToZ", "YToa", "YTob", "YToc", "YTod", "YToe", "YTof",
-      "YTog", "YToh", "YToi", "YToj", "YTok", "YTol", "YTom", "YTon",
-      "YToo", "YTop", "YToq", "YTor", "YTos", "YTot", "YTou", "YTov",
-      "YTow", "YTox", "YToy", "YToz", "YTo0", "YTo1", "YTo2", "YTo3",
-      "YTo4", "YTo5", "YTo6", "YTo7", "YTo8", "YTo9", "YTo+", "YTo/",
-      "YTpA", "YTpB", "YTpC", "YTpD", "YTpE", "YTpF", "YTpG", "YTpH",
-      "YTpI", "YTpJ", "YTpK", "YTpL", "YTpM", "YTpN", "YTpO", "YTpP",
-      "YTpQ", "YTpR", "YTpS", "YTpT", "YTpU", "YTpV", "YTpW", "YTpX",
-      "YTpY", "YTpZ", "YTpa", "YTpb", "YTpc", "YTpd", "YTpe", "YTpf",
-      "YTpg", "YTph", "YTpi", "YTpj", "YTpk", "YTpl", "YTpm", "YTpn",
-      "YTpo", "YTpp", "YTpq", "YTpr", "YTps", "YTpt", "YTpu", "YTpv",
-      "YTpw", "YTpx", "YTpy", "YTpz", "YTp0", "YTp1", "YTp2", "YTp3",
-      "YTp4", "YTp5", "YTp6", "YTp7", "YTp8", "YTp9", "YTp+", "YTp/",
-      "YTqA", "YTqB", "YTqC", "YTqD", "YTqE", "YTqF", "YTqG", "YTqH",
-      "YTqI", "YTqJ", "YTqK", "YTqL", "YTqM", "YTqN", "YTqO", "YTqP",
-      "YTqQ", "YTqR", "YTqS", "YTqT", "YTqU", "YTqV", "YTqW", "YTqX",
-      "YTqY", "YTqZ", "YTqa", "YTqb", "YTqc", "YTqd", "YTqe", "YTqf",
-      "YTqg", "YTqh", "YTqi", "YTqj", "YTqk", "YTql", "YTqm", "YTqn",
-      "YTqo", "YTqp", "YTqq", "YTqr", "YTqs", "YTqt", "YTqu", "YTqv",
-      "YTqw", "YTqx", "YTqy", "YTqz", "YTq0", "YTq1", "YTq2", "YTq3",
-      "YTq4", "YTq5", "YTq6", "YTq7", "YTq8", "YTq9", "YTq+", "YTq/",
-      "YTrA", "YTrB", "YTrC", "YTrD", "YTrE", "YTrF", "YTrG", "YTrH",
-      "YTrI", "YTrJ", "YTrK", "YTrL", "YTrM", "YTrN", "YTrO", "YTrP",
-      "YTrQ", "YTrR", "YTrS", "YTrT", "YTrU", "YTrV", "YTrW", "YTrX",
-      "YTrY", "YTrZ", "YTra", "YTrb", "YTrc", "YTrd", "YTre", "YTrf",
-      "YTrg", "YTrh", "YTri", "YTrj", "YTrk", "YTrl", "YTrm", "YTrn",
-      "YTro", "YTrp", "YTrq", "YTrr", "YTrs", "YTrt", "YTru", "YTrv",
-      "YTrw", "YTrx", "YTry", "YTrz", "YTr0", "YTr1", "YTr2", "YTr3",
-      "YTr4", "YTr5", "YTr6", "YTr7", "YTr8", "YTr9", "YTr+", "YTr/",
+      "YToA", "YToB", "YToC", "YToD", "YToE", "YToF", "YToG", "YToH", "YToI",
+      "YToJ", "YToK", "YToL", "YToM", "YToN", "YToO", "YToP", "YToQ", "YToR",
+      "YToS", "YToT", "YToU", "YToV", "YToW", "YToX", "YToY", "YToZ", "YToa",
+      "YTob", "YToc", "YTod", "YToe", "YTof", "YTog", "YToh", "YToi", "YToj",
+      "YTok", "YTol", "YTom", "YTon", "YToo", "YTop", "YToq", "YTor", "YTos",
+      "YTot", "YTou", "YTov", "YTow", "YTox", "YToy", "YToz", "YTo0", "YTo1",
+      "YTo2", "YTo3", "YTo4", "YTo5", "YTo6", "YTo7", "YTo8", "YTo9", "YTo+",
+      "YTo/", "YTpA", "YTpB", "YTpC", "YTpD", "YTpE", "YTpF", "YTpG", "YTpH",
+      "YTpI", "YTpJ", "YTpK", "YTpL", "YTpM", "YTpN", "YTpO", "YTpP", "YTpQ",
+      "YTpR", "YTpS", "YTpT", "YTpU", "YTpV", "YTpW", "YTpX", "YTpY", "YTpZ",
+      "YTpa", "YTpb", "YTpc", "YTpd", "YTpe", "YTpf", "YTpg", "YTph", "YTpi",
+      "YTpj", "YTpk", "YTpl", "YTpm", "YTpn", "YTpo", "YTpp", "YTpq", "YTpr",
+      "YTps", "YTpt", "YTpu", "YTpv", "YTpw", "YTpx", "YTpy", "YTpz", "YTp0",
+      "YTp1", "YTp2", "YTp3", "YTp4", "YTp5", "YTp6", "YTp7", "YTp8", "YTp9",
+      "YTp+", "YTp/", "YTqA", "YTqB", "YTqC", "YTqD", "YTqE", "YTqF", "YTqG",
+      "YTqH", "YTqI", "YTqJ", "YTqK", "YTqL", "YTqM", "YTqN", "YTqO", "YTqP",
+      "YTqQ", "YTqR", "YTqS", "YTqT", "YTqU", "YTqV", "YTqW", "YTqX", "YTqY",
+      "YTqZ", "YTqa", "YTqb", "YTqc", "YTqd", "YTqe", "YTqf", "YTqg", "YTqh",
+      "YTqi", "YTqj", "YTqk", "YTql", "YTqm", "YTqn", "YTqo", "YTqp", "YTqq",
+      "YTqr", "YTqs", "YTqt", "YTqu", "YTqv", "YTqw", "YTqx", "YTqy", "YTqz",
+      "YTq0", "YTq1", "YTq2", "YTq3", "YTq4", "YTq5", "YTq6", "YTq7", "YTq8",
+      "YTq9", "YTq+", "YTq/", "YTrA", "YTrB", "YTrC", "YTrD", "YTrE", "YTrF",
+      "YTrG", "YTrH", "YTrI", "YTrJ", "YTrK", "YTrL", "YTrM", "YTrN", "YTrO",
+      "YTrP", "YTrQ", "YTrR", "YTrS", "YTrT", "YTrU", "YTrV", "YTrW", "YTrX",
+      "YTrY", "YTrZ", "YTra", "YTrb", "YTrc", "YTrd", "YTre", "YTrf", "YTrg",
+      "YTrh", "YTri", "YTrj", "YTrk", "YTrl", "YTrm", "YTrn", "YTro", "YTrp",
+      "YTrq", "YTrr", "YTrs", "YTrt", "YTru", "YTrv", "YTrw", "YTrx", "YTry",
+      "YTrz", "YTr0", "YTr1", "YTr2", "YTr3", "YTr4", "YTr5", "YTr6", "YTr7",
+      "YTr8", "YTr9", "YTr+", "YTr/",
   };
   static_assert(sizeof(encoded) / sizeof(encoded[0]) == 256);
   for (unsigned int value = 0; value < 256; value++) {
@@ -284,9 +287,11 @@ DOBA_TEST("Basic preserves credential octets without conversion") {
       DOBA_EXPECT(result.status == auth::authentication_status::kAccepted);
       DOBA_EXPECT(result.challenge.empty());
       DOBA_EXPECT_EQUAL(seen_user, "a");
-      DOBA_EXPECT_EQUAL(seen_password, std::string(1, static_cast<char>(value)));
+      DOBA_EXPECT_EQUAL(seen_password,
+                        std::string(1, static_cast<char>(value)));
     } else {
-      DOBA_EXPECT(result.status == auth::authentication_status::kUnauthenticated);
+      DOBA_EXPECT(result.status ==
+                  auth::authentication_status::kUnauthenticated);
       DOBA_EXPECT_EQUAL(result.challenge, "Basic realm=\"demo\"");
     }
   }

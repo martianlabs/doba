@@ -25,8 +25,8 @@
 #include <concepts>
 #include <memory>
 #include <stdexcept>
-#include <string_view>
 #include <string>
+#include <string_view>
 
 #include "common/task_execution.h"
 #include "protocol/http/common/router_handler_parametrized_async.h"
@@ -50,6 +50,9 @@ using martianlabs::doba::tests::unit::router_empty_request;
 using martianlabs::doba::tests::unit::router_value_response;
 }  // namespace
 
+// +===========================================================================+
+// | [>] asynchronous parametrized handler matches and invokes   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("asynchronous parametrized handler matches and invokes") {
   int calls = 0;
   const router_empty_request* seen_request = nullptr;
@@ -74,8 +77,8 @@ DOBA_TEST("asynchronous parametrized handler matches and invokes") {
   DOBA_EXPECT_EQUAL(calls, 0);
   router_empty_request req;
   router_value_response res;
-  for (const auto path : {"/items/value", "/items", "/other/42",
-                          "/items/42/extra"}) {
+  for (const auto path :
+       {"/items/value", "/items", "/other/42", "/items/42/extra"}) {
     DOBA_EXPECT(!handler.matches(path));
     std::shared_ptr<void> invalid_parameters;
     bool threw = false;
@@ -107,8 +110,9 @@ DOBA_TEST("asynchronous parametrized handler matches and invokes") {
   int finished = 0;
   auto suspended = make_router_handler_parametrized_async<
       router_empty_request, router_value_response, std::string>(
-      "/names/:name", [&](const router_empty_request&, router_value_response& out,
-                           const std::string& name) -> task<void> {
+      "/names/:name",
+      [&](const router_empty_request&, router_value_response& out,
+          const std::string& name) -> task<void> {
         started++;
         co_await martianlabs::doba::common::yield();
         out.value = name;
@@ -118,10 +122,10 @@ DOBA_TEST("asynchronous parametrized handler matches and invokes") {
   std::string second_path = "/names/second";
   router_value_response first_response, second_response;
   std::shared_ptr<void> first_parameters, second_parameters;
-  task_execution first(suspended.invoke(req, first_response, first_path,
-                                       first_parameters));
-  task_execution second(suspended.invoke(req, second_response, second_path,
-                                        second_parameters));
+  task_execution first(
+      suspended.invoke(req, first_response, first_path, first_parameters));
+  task_execution second(
+      suspended.invoke(req, second_response, second_path, second_parameters));
   DOBA_EXPECT_EQUAL(started, 0);
   DOBA_EXPECT(first.resume());
   DOBA_EXPECT(!first.done());

@@ -22,7 +22,6 @@
 // implied. See the License for the specific language governing
 // permissions and limitations under the License.
 
-
 #include <filesystem>
 #include <stdexcept>
 #include <utility>
@@ -33,6 +32,9 @@
 #include "test_helper.h"
 
 namespace {
+// +===========================================================================+
+// | [>] open_resources                                           ( function ) |
+// +---------------------------------------------------------------------------+
 std::size_t open_resources() {
 #ifdef _WIN32
   DWORD count = 0;
@@ -40,14 +42,18 @@ std::size_t open_resources() {
     throw std::runtime_error("Cannot count native handles");
   return count;
 #else
-  return static_cast<std::size_t>(std::distance(
-      std::filesystem::directory_iterator("/proc/self/fd"),
-      std::filesystem::directory_iterator()));
+  return static_cast<std::size_t>(
+      std::distance(std::filesystem::directory_iterator("/proc/self/fd"),
+                    std::filesystem::directory_iterator()));
 #endif
 }
 }  // namespace
 
-DOBA_TEST("filesystem move assignment and destruction release native resources") {
+// +===========================================================================+
+// | [>] filesystem move assignment and destruction release      ( test-case ) |
+// +---------------------------------------------------------------------------+
+DOBA_TEST(
+    "filesystem move assignment and destruction release native resources") {
   using martianlabs::doba::common::filesystem;
   martianlabs::doba::tests::file_directory directory;
   directory.write("one", "one");
@@ -67,7 +73,11 @@ DOBA_TEST("filesystem move assignment and destruction release native resources")
   }
 }
 
-DOBA_TEST("spill file move assignment and destruction release native resources") {
+// +===========================================================================+
+// | [>] spill file move assignment and destruction release      ( test-case ) |
+// +---------------------------------------------------------------------------+
+DOBA_TEST(
+    "spill file move assignment and destruction release native resources") {
   using martianlabs::doba::common::detail::byte_storage_file;
   martianlabs::doba::tests::file_directory directory;
   for (int pass = 0; pass < 2; ++pass) {

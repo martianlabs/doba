@@ -39,9 +39,16 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /build/doba_httparena_http_v11 /server
-COPY --from=build /build/build-info-Release.txt /build/compile_commands.json /usr/local/share/doba-httparena/
-COPY --from=build /build/_deps/httparena_glaze-src/LICENSE /usr/local/share/licenses/glaze/LICENSE
-COPY --from=build /build/_deps/httparena_libdeflate-src/COPYING /usr/local/share/licenses/libdeflate/COPYING
+COPY --from=build \
+  /build/build-info-Release.txt \
+  /build/compile_commands.json \
+  /usr/local/share/doba-httparena/
+COPY --from=build \
+  /build/_deps/httparena_glaze-src/LICENSE \
+  /usr/local/share/licenses/glaze/LICENSE
+COPY --from=build \
+  /build/_deps/httparena_libdeflate-src/COPYING \
+  /usr/local/share/licenses/libdeflate/COPYING
 
 EXPOSE 8080 8081
 

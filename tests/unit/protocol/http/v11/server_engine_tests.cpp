@@ -23,19 +23,19 @@
 // permissions and limitations under the License.
 
 #include <functional>
-#include <memory>
 #include <initializer_list>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
 
+#include "../../../../helpers/tool_response.h"
 #include "http_server.h"
 #include "protocol/http/common/auth/basic.h"
 #include "protocol/http/common/auth/bearer.h"
 #include "protocol/processing_result.h"
 #include "test_helper.h"
-#include "../../../../helpers/tool_response.h"
 
 #ifdef DOBA_ENABLE_TLS
 #include "https_server.h"
@@ -474,8 +474,14 @@ struct controller {
   int& calls_;
 };
 
+// +===========================================================================+
+// | [>] wire_stream                                                ( struct ) |
+// +---------------------------------------------------------------------------+
 struct wire_stream {
   std::string_view remaining;
+  // +=========================================================================+
+  // | [>] receive                                                  ( public ) |
+  // +-------------------------------------------------------------------------+
   std::string receive(std::size_t count) {
     const auto piece = remaining.substr(0, count);
     remaining.remove_prefix(piece.size());
@@ -483,6 +489,9 @@ struct wire_stream {
   }
 };
 // Parse independently of doba's serializer and consume the complete pipeline.
+// +===========================================================================+
+// | [>] expect_responses                                         ( function ) |
+// +---------------------------------------------------------------------------+
 void expect_responses(
     std::string_view wire,
     std::initializer_list<std::pair<int, std::string_view>> expected) {
@@ -565,7 +574,8 @@ DOBA_TEST("server shares its router between engines") {
   }
   DOBA_EXPECT_EQUAL(observed.stops, 2);
 
-  expect_responses(observed.bytes, {{200, "1"}, {200, "2"}, {200, "3"}, {200, "4"}});
+  expect_responses(observed.bytes,
+                   {{200, "1"}, {200, "2"}, {200, "3"}, {200, "4"}});
 }
 
 // +===========================================================================+
@@ -678,17 +688,21 @@ DOBA_TEST("server forwards engine policies to every connection") {
   value.stop();
   DOBA_EXPECT_EQUAL(observed.stops, 1);
 
-  expect_responses(observed.bytes, {{413, "Invalid request content!"}, {413, "Invalid request content!"}});
+  expect_responses(observed.bytes, {{413, "Invalid request content!"},
+                                    {413, "Invalid request content!"}});
   observed.bytes.clear();
-  observed.request = "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1\r\n\r\nx";
+  observed.request =
+      "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1\r\n\r\nx";
   value.start();
   DOBA_EXPECT_EQUAL(calls, 2);
   expect_responses(observed.bytes, {{200, ""}, {200, ""}});
   value.stop();
   DOBA_EXPECT_EQUAL(observed.stops, 2);
-
 }
 
+// +===========================================================================+
+// | [>] server owns and selects authentication providers        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("server owns and selects authentication providers across engines") {
   observed = {};
   int checks = 0;
@@ -718,7 +732,8 @@ DOBA_TEST("server owns and selects authentication providers across engines") {
   DOBA_EXPECT_EQUAL(checks, 4);
   value.stop();
 
-  expect_responses(observed.bytes, {{200, ""}, {200, ""}, {200, ""}, {200, ""}});
+  expect_responses(observed.bytes,
+                   {{200, ""}, {200, ""}, {200, ""}, {200, ""}});
   DOBA_EXPECT_EQUAL(observed.starts, 2);
   DOBA_EXPECT_EQUAL(observed.stops, 2);
 }

@@ -322,7 +322,8 @@ class process {
       try {
         wait(5s);
       } catch (const std::exception& cleanup_error) {
-        cleanup = "\nChild cleanup failed: " + std::string(cleanup_error.what());
+        cleanup =
+            "\nChild cleanup failed: " + std::string(cleanup_error.what());
       }
       throw std::runtime_error(failure + cleanup + '\n' + output() + '\n' +
                                errors());
@@ -426,6 +427,9 @@ struct process_result {
   std::string errors;
 };
 
+// +===========================================================================+
+// | [>] run                                                      ( function ) |
+// +---------------------------------------------------------------------------+
 inline process_result run(const std::vector<std::string>& command,
                           clock::duration timeout = 180s,
                           const process::environment& environment = {}) {

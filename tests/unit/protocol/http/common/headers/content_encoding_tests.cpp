@@ -37,8 +37,8 @@ using martianlabs::doba::protocol::http::headers::content_encoding;
 // +---------------------------------------------------------------------------+
 DOBA_TEST("check accepts valid values") {
   constexpr std::string_view cases[] = {
-      "", ",", "gzip", "identity", "x-custom", "gzip, br", ", gzip, , br,",
-      "gzip, gzip, gzip",
+      "",         ",",        "gzip",          "identity",
+      "x-custom", "gzip, br", ", gzip, , br,", "gzip, gzip, gzip",
   };
   for (const auto source : cases) {
     DOBA_EXPECT(content_encoding::check(source));
@@ -60,10 +60,9 @@ DOBA_TEST("check rejects invalid values") {
     // Inside a list, a whitespace-only slot is an allowed empty element.
     if (source == " ") continue;
 
-    for (const auto& list : {
-             std::string(source) + ", gzip, gzip",
-             "gzip, " + std::string(source) + ", gzip",
-             "gzip, gzip, " + std::string(source)}) {
+    for (const auto& list : {std::string(source) + ", gzip, gzip",
+                             "gzip, " + std::string(source) + ", gzip",
+                             "gzip, gzip, " + std::string(source)}) {
       martianlabs::doba::tests::unit::test_helper::set_context(list);
       DOBA_EXPECT(!content_encoding::check(list));
     }

@@ -335,6 +335,9 @@ DOBA_TEST("decoded path outlives caller storage") {
   DOBA_EXPECT_EQUAL(retained->get_absolute_path(), "/a b");
 }
 
+// +===========================================================================+
+// | [>] request factory copies fields and borrowed body bytes   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("request factory copies fields and borrowed body bytes") {
   std::optional<request> retained;
   {
@@ -376,6 +379,9 @@ DOBA_TEST("request factory copies fields and borrowed body bytes") {
       "payload");
 }
 
+// +===========================================================================+
+// | [>] making a request owned preserves partial body reader    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("making a request owned preserves partial body reader progress") {
   for (const bool chunked : {false, true}) {
     std::string wire =

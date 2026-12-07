@@ -170,6 +170,9 @@ DOBA_TEST("moves preserve partially consumed raw and chunked states") {
   }
 }
 
+// +===========================================================================+
+// | [>] raw and chunked factories latch native source read      ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("raw and chunked factories latch native source read failures") {
   for (const bool chunked : {false, true}) {
     martianlabs::doba::tests::file_directory directory;
@@ -185,7 +188,8 @@ DOBA_TEST("raw and chunked factories latch native source read failures") {
     for (int attempt = 0; attempt < 2; ++attempt) {
       const auto state = value.read(output);
       DOBA_EXPECT(state.has_error);
-      DOBA_EXPECT_EQUAL(state.error,
+      DOBA_EXPECT_EQUAL(
+          state.error,
           martianlabs::doba::protocol::http::v11::body::reader_error::io_error);
       DOBA_EXPECT(!state.complete);
       DOBA_EXPECT_EQUAL(state.produced, 0);

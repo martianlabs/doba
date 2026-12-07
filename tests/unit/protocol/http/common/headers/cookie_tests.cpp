@@ -122,10 +122,10 @@ DOBA_TEST("check rejects pair and separator boundaries") {
     DOBA_EXPECT(!cookie::check(source));
   }
   for (const auto invalid : {"bad", "=bad", "bad=\"x\"junk", "bad=\"x y\""}) {
-    for (const auto& value : {
-             std::string(invalid) + "; second=two; third=three",
-             "first=one; " + std::string(invalid) + "; third=three",
-             "first=one; second=two; " + std::string(invalid)}) {
+    for (const auto& value :
+         {std::string(invalid) + "; second=two; third=three",
+          "first=one; " + std::string(invalid) + "; third=three",
+          "first=one; second=two; " + std::string(invalid)}) {
       martianlabs::doba::tests::unit::test_helper::set_context(value);
       DOBA_EXPECT(!cookie::check(value));
     }

@@ -562,6 +562,9 @@ DOBA_TEST("Linux close retains output when a result also requests processing") {
   DOBA_EXPECT_EQUAL(sockets.drain(), "ok");
 }
 
+// +===========================================================================+
+// | [>] Linux processing callbacks can send only inside a       ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Linux processing callbacks can send only inside a later turn") {
   socket_pair sockets;
   int calls = 0;
