@@ -364,12 +364,21 @@ DOBA_TEST("Windows restarts after IOCP creation failure") {
 DOBA_TEST("Windows restarts after listener socket creation failure") {
   check_fault(fault::kSocket);
 }
+// +===========================================================================+
+// | [>] Windows restarts after listener bind failure            ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Windows restarts after listener bind failure") {
   check_fault(fault::kBind);
 }
+// +===========================================================================+
+// | [>] Windows releases the bound socket after listen failure  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Windows releases the bound socket after listen failure") {
   check_fault(fault::kListen);
 }
+// +===========================================================================+
+// | [>] Windows drains a pending accept after partial startup   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Windows drains a pending accept after partial startup failure") {
   check_fault(fault::kAccept);
 }
@@ -382,6 +391,9 @@ DOBA_TEST("Windows closes an unassociated context socket exactly once") {
 DOBA_TEST("Windows closes after immediate receive submission failure") {
   check_fault(fault::kReceive);
 }
+// +===========================================================================+
+// | [>] Windows closes after immediate send submission failure  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Windows closes after immediate send submission failure") {
   check_fault(fault::kSend);
 }

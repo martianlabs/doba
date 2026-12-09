@@ -44,6 +44,9 @@ namespace martianlabs::doba::tests::unit {
 inline void create_directory_link(const std::filesystem::path& path,
                                   const std::filesystem::path& target) {
   std::filesystem::create_directory(path);
+  // +=========================================================================+
+  // | [>] junction_data                                            ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct junction_data {
     DWORD tag;
     WORD length;

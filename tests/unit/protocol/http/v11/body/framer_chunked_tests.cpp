@@ -105,6 +105,9 @@ DOBA_TEST("empty and truncated buffers remain incomplete") {
 // | [>] rejects malformed chunk sizes and CRLF sequences        ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("rejects malformed chunk sizes and CRLF sequences") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view source;
     framer_error expected;

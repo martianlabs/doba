@@ -51,9 +51,15 @@ inline test_helper_result run_test_helper(
     std::initializer_list<const char*> arguments,
     std::chrono::milliseconds timeout = std::chrono::seconds(3)) {
   // Clean up the child and pipes even if storing output throws.
+  // +=========================================================================+
+  // | [>] process                                                  ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct process {
     int pipes[2]{-1, -1};
     pid_t pid{-1};
+    // +=======================================================================+
+    // | [>] process                                                ( public ) |
+    // +-----------------------------------------------------------------------+
     ~process() {
       if (pid > 0) {
         ::kill(pid, SIGKILL);

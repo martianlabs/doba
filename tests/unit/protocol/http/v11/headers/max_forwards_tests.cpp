@@ -40,6 +40,9 @@ using martianlabs::doba::protocol::http::v11::headers::max_forwards;
 // | [>] check parses decimal values                             ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("check parses decimal values") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view source;
     std::size_t expected;

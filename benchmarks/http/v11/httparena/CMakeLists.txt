@@ -23,7 +23,9 @@ set(
 )
 if(NOT EXISTS "${DOBA_INCLUDE_DIR}/protocol/http/common/middleware_chain.h")
   message(FATAL_ERROR
-    "This adapter declares middleware completeness and requires middleware-enabled doba headers. Select a matching release or commit; v0.1.0 is insufficient.")
+    "This adapter declares middleware completeness and requires "
+    "middleware-enabled doba headers. Select a matching release or commit; "
+    "v0.1.0 is insufficient.")
 endif()
 
 find_package(
@@ -41,10 +43,12 @@ option(DOBA_HTTPARENA_FULL
   "Build all HttpArena profiles, including JSON and TLS"
   ${_httparena_full_default})
 option(DOBA_HTTPARENA_NATIVE "Optimize the adapter for the build CPU" OFF)
-option(DOBA_HTTPARENA_IPO "Enable checked IPO/LTO for the adapter and libdeflate" OFF)
+option(DOBA_HTTPARENA_IPO
+  "Enable checked IPO/LTO for the adapter and libdeflate" OFF)
 set(DOBA_HTTPARENA_GZIP_LEVEL "1" CACHE STRING "libdeflate gzip level (1-12)")
 if(NOT DOBA_HTTPARENA_GZIP_LEVEL MATCHES "^([1-9]|1[0-2])$")
-  message(FATAL_ERROR "DOBA_HTTPARENA_GZIP_LEVEL must be an integer from 1 to 12")
+  message(FATAL_ERROR
+    "DOBA_HTTPARENA_GZIP_LEVEL must be an integer from 1 to 12")
 endif()
 if(DOBA_HTTPARENA_FULL)
   # Enable C here as well as in libdeflate's subdirectory so IPO checks see
@@ -57,16 +61,24 @@ if(DOBA_HTTPARENA_FULL)
   endif()
   # Glaze is header-only. Skip its CMake project (requires CMake 3.31) so
   # the adapter can retain CMake 3.20. Both archives are immutable and hashed.
+  string(CONCAT _httparena_glaze_url
+    "https://codeload.github.com/stephenberry/glaze/tar.gz/"
+    "43b175e7446862b84ed07b2e5f5138433777680e")
   FetchContent_Declare(httparena_glaze
-    URL https://codeload.github.com/stephenberry/glaze/tar.gz/43b175e7446862b84ed07b2e5f5138433777680e
-    URL_HASH SHA256=3216baf5b14874a3a833216f5d1a6e55c6eb09c70fc453c012a6b0217de06682
+    URL "${_httparena_glaze_url}"
+    URL_HASH
+      SHA256=3216baf5b14874a3a833216f5d1a6e55c6eb09c70fc453c012a6b0217de06682
     SOURCE_SUBDIR doba-headers-only)
   set(LIBDEFLATE_BUILD_SHARED_LIB OFF CACHE BOOL "" FORCE)
   set(LIBDEFLATE_BUILD_STATIC_LIB ON CACHE BOOL "" FORCE)
   set(LIBDEFLATE_BUILD_GZIP OFF CACHE BOOL "" FORCE)
+  string(CONCAT _httparena_libdeflate_url
+    "https://codeload.github.com/ebiggers/libdeflate/tar.gz/"
+    "d168ceba9e89e6db03f463dfb0b05e1cf5dd2cf3")
   FetchContent_Declare(httparena_libdeflate
-    URL https://codeload.github.com/ebiggers/libdeflate/tar.gz/d168ceba9e89e6db03f463dfb0b05e1cf5dd2cf3
-    URL_HASH SHA256=5d52e373bf241e36d3bdbd729ac449d0d8a594d52237ad5247462a895780cc29)
+    URL "${_httparena_libdeflate_url}"
+    URL_HASH
+      SHA256=5d52e373bf241e36d3bdbd729ac449d0d8a594d52237ad5247462a895780cc29)
   FetchContent_MakeAvailable(httparena_glaze httparena_libdeflate)
 endif()
 
@@ -94,7 +106,8 @@ if(DOBA_HTTPARENA_FULL)
   target_link_libraries(doba_httparena_http_v11 PRIVATE OpenSSL::SSL
     OpenSSL::Crypto libdeflate::libdeflate_static)
   target_compile_definitions(doba_httparena_http_v11 PRIVATE DOBA_ENABLE_TLS=1
-    DOBA_HTTPARENA_FULL=1 DOBA_HTTPARENA_GZIP_LEVEL=${DOBA_HTTPARENA_GZIP_LEVEL})
+    DOBA_HTTPARENA_FULL=1 DOBA_HTTPARENA_GZIP_LEVEL=${DOBA_HTTPARENA_GZIP_LEVEL}
+      )
 else()
   target_compile_definitions(doba_httparena_http_v11 PRIVATE
     DOBA_HTTPARENA_FULL=0)
@@ -122,7 +135,8 @@ foreach(_httparena_target IN LISTS _httparena_optimized_targets)
     target_compile_options(${_httparena_target} PRIVATE
       "$<$<CONFIG:Release>:/O2>")
     if(DOBA_HTTPARENA_NATIVE)
-      message(FATAL_ERROR "HttpArena native CPU optimization requires GCC or Clang")
+      message(FATAL_ERROR
+        "HttpArena native CPU optimization requires GCC or Clang")
     endif()
   elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(${_httparena_target} PRIVATE
@@ -131,7 +145,8 @@ foreach(_httparena_target IN LISTS _httparena_optimized_targets)
       target_compile_options(${_httparena_target} PRIVATE -march=native)
     endif()
   elseif(DOBA_HTTPARENA_NATIVE)
-    message(FATAL_ERROR "Unsupported compiler for HttpArena native optimization")
+    message(FATAL_ERROR "Unsupported compiler for HttpArena native optimization"
+      )
   endif()
   target_compile_definitions(${_httparena_target} PRIVATE
     "$<$<CONFIG:Release>:NDEBUG>")
@@ -140,9 +155,24 @@ foreach(_httparena_target IN LISTS _httparena_optimized_targets)
       INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
   endif()
 endforeach()
-message(STATUS "HttpArena: full=${DOBA_HTTPARENA_FULL}; native=${DOBA_HTTPARENA_NATIVE}; IPO=${DOBA_HTTPARENA_IPO}; gzip=${DOBA_HTTPARENA_GZIP_LEVEL}; CXX=${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
+message(STATUS
+  "HttpArena: full=${DOBA_HTTPARENA_FULL}; "
+  "native=${DOBA_HTTPARENA_NATIVE}; IPO=${DOBA_HTTPARENA_IPO}; "
+  "gzip=${DOBA_HTTPARENA_GZIP_LEVEL}; "
+  "CXX=${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
+string(CONCAT _httparena_build_info
+  "compiler=${CMAKE_CXX_COMPILER}\n"
+  "compiler_version=${CMAKE_CXX_COMPILER_VERSION}\n"
+  "configuration=$<CONFIG>\n"
+  "full=${DOBA_HTTPARENA_FULL}\n"
+  "native=${DOBA_HTTPARENA_NATIVE}\n"
+  "ipo=${DOBA_HTTPARENA_IPO}\n"
+  "gzip_level=${DOBA_HTTPARENA_GZIP_LEVEL}\n"
+  "glaze=9.1.0 (43b175e7446862b84ed07b2e5f5138433777680e)\n"
+  "libdeflate=1.27 (d168ceba9e89e6db03f463dfb0b05e1cf5dd2cf3)\n"
+)
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/build-info-$<CONFIG>.txt"
-  CONTENT "compiler=${CMAKE_CXX_COMPILER}\ncompiler_version=${CMAKE_CXX_COMPILER_VERSION}\nconfiguration=$<CONFIG>\nfull=${DOBA_HTTPARENA_FULL}\nnative=${DOBA_HTTPARENA_NATIVE}\nipo=${DOBA_HTTPARENA_IPO}\ngzip_level=${DOBA_HTTPARENA_GZIP_LEVEL}\nglaze=9.1.0 (43b175e7446862b84ed07b2e5f5138433777680e)\nlibdeflate=1.27 (d168ceba9e89e6db03f463dfb0b05e1cf5dd2cf3)\n")
+  CONTENT "${_httparena_build_info}")
 
 source_group(
   TREE "${CMAKE_CURRENT_LIST_DIR}"

@@ -301,6 +301,9 @@ DOBA_TEST("host validators classify every URI host alternative") {
   for (const auto value : invalid_reg_names) {
     DOBA_EXPECT(!helpers::is_reg_name(value));
   }
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view source;
     std::string_view host;
@@ -768,10 +771,10 @@ DOBA_TEST("case and query helpers preserve views") {
   DOBA_EXPECT_EQUAL(values[3].data(), query.data() + query.find("3=4"));
   keys.fill("guard-key");
   values.fill("guard-value");
-  DOBA_EXPECT_EQUAL(helpers::split_query_parameters(
-                        query, std::span(keys).first(2),
-                        std::span(values).first(2)),
-                    2);
+  DOBA_EXPECT_EQUAL(
+      helpers::split_query_parameters(query, std::span(keys).first(2),
+                                      std::span(values).first(2)),
+      2);
   DOBA_EXPECT_EQUAL(keys[0], "a");
   DOBA_EXPECT_EQUAL(values[0], "1");
   DOBA_EXPECT_EQUAL(keys[1], "b");
@@ -867,6 +870,9 @@ DOBA_TEST("quoted pair consumers validate every escaped byte") {
 // | [>] IPv6 validates every mixed IPv4 compression boundary    ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("IPv6 validates every mixed IPv4 compression boundary") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view source;
     bool valid;
@@ -891,6 +897,9 @@ DOBA_TEST("IPv6 validates every mixed IPv4 compression boundary") {
 // | [>] absolute URI parsing preserves every component view     ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("absolute URI parsing preserves every component view") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view source;
     std::string_view scheme;
@@ -934,8 +943,9 @@ DOBA_TEST("absolute URI parsing preserves every component view") {
       DOBA_EXPECT_EQUAL(host, value.host);
       DOBA_EXPECT_EQUAL(port, value.port);
       if (!value.port.empty()) {
-        DOBA_EXPECT_EQUAL(port.data(),
-                          source.data() + source.find(':' + std::string(value.port)) + 1);
+        DOBA_EXPECT_EQUAL(
+            port.data(),
+            source.data() + source.find(':' + std::string(value.port)) + 1);
       }
       DOBA_EXPECT_EQUAL(host.data(), source.data() + source.find(value.host));
       DOBA_EXPECT_EQUAL(type, value.host.front() == '['
@@ -955,6 +965,9 @@ DOBA_TEST("absolute URI parsing preserves every component view") {
 // | [>] absolute URI errors distinguish truncation from syntax  ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("absolute URI errors distinguish truncation from syntax") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view source;
     deserialization_status expected;

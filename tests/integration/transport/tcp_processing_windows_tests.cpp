@@ -93,6 +93,9 @@ struct turn_engine {
 
 }  // namespace
 
+// +===========================================================================+
+// | [>] Windows delivers output-idle processing without a       ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "Windows delivers output-idle processing without a socket write edge") {
   std::atomic<std::size_t> calls{0};
@@ -125,6 +128,9 @@ DOBA_TEST(
   DOBA_EXPECT_EQUAL(calls.load(), 1U);
 }
 
+// +===========================================================================+
+// | [>] Windows preserves a future deadline while an immediate  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Windows preserves a future deadline while an immediate turn runs") {
   std::atomic<bool> early{false}, first_before_deadline{false};
   std::atomic<std::size_t> calls{0};
@@ -165,6 +171,9 @@ DOBA_TEST("Windows preserves a future deadline while an immediate turn runs") {
   DOBA_EXPECT(!early.load());
 }
 
+// +===========================================================================+
+// | [>] Windows HTTP runs concurrent timed handlers with        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "Windows HTTP runs concurrent timed handlers with ordered mixed output") {
   tcpip_client peer;
@@ -204,6 +213,9 @@ DOBA_TEST(
   DOBA_EXPECT_EQUAL(completed.load(), 3U);
 }
 
+// +===========================================================================+
+// | [>] Windows sleeping HTTP connection leaves the same        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Windows sleeping HTTP connection leaves the same worker available") {
   tcpip_client slow, fast;
   const auto port = slow.find_available_port();
@@ -238,6 +250,9 @@ DOBA_TEST("Windows sleeping HTTP connection leaves the same worker available") {
   DOBA_EXPECT_EQUAL(live.load(), 0U);
 }
 
+// +===========================================================================+
+// | [>] Windows delivers supported interest combinations and    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "Windows delivers supported interest combinations and honors max time") {
   for (unsigned condition : {1U, 2U, 4U, 7U}) {
@@ -285,6 +300,9 @@ DOBA_TEST(
   }
 }
 
+// +===========================================================================+
+// | [>] Windows deadlines progress while a source keeps output  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Windows deadlines progress while a source keeps output busy") {
   const std::string body(16 * 1024 * 1024, 's');
   std::promise<bool> timer_fired;
@@ -324,6 +342,9 @@ DOBA_TEST("Windows deadlines progress while a source keeps output busy") {
   server.stop();
 }
 
+// +===========================================================================+
+// | [>] Windows replaces deadline interests and cancels across  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Windows replaces deadline interests and cancels across restart") {
   std::atomic<std::size_t> turns{0};
   auto factory = [&] {
@@ -360,6 +381,9 @@ DOBA_TEST("Windows replaces deadline interests and cancels across restart") {
   DOBA_EXPECT_EQUAL(turns.load(), 0U);
 }
 
+// +===========================================================================+
+// | [>] Windows requeued immediate turns preserve serialized    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Windows requeued immediate turns preserve serialized progress") {
   std::atomic<std::size_t> turns{0};
   auto factory = [&] {
@@ -391,6 +415,9 @@ DOBA_TEST("Windows requeued immediate turns preserve serialized progress") {
   DOBA_EXPECT_EQUAL(turns.load(), 1024U);
 }
 
+// +===========================================================================+
+// | [>] Windows delivers overdue results immediately without    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Windows delivers overdue results immediately without dropping any") {
   std::atomic<std::size_t> admitted{0}, turns{0};
   const auto due = clock_type::now() - 1ms;

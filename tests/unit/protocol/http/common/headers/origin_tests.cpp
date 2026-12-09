@@ -133,10 +133,10 @@ DOBA_TEST("check rejects serialized origin alternatives") {
   }
   for (const auto invalid : {"null", "not-an-origin", "https://user@host",
                              "https://host/path", "https://host:abc"}) {
-    for (const auto& value : {
-             std::string(invalid) + " https://second https://third",
-             "https://first " + std::string(invalid) + " https://third",
-             "https://first https://second " + std::string(invalid)}) {
+    for (const auto& value :
+         {std::string(invalid) + " https://second https://third",
+          "https://first " + std::string(invalid) + " https://third",
+          "https://first https://second " + std::string(invalid)}) {
       martianlabs::doba::tests::unit::test_helper::set_context(value);
       DOBA_EXPECT(!origin::check(value));
     }

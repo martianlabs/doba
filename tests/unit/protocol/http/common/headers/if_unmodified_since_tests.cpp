@@ -37,12 +37,9 @@ using martianlabs::doba::protocol::http::headers::if_unmodified_since;
 // +---------------------------------------------------------------------------+
 DOBA_TEST("check accepts valid values") {
   constexpr std::string_view cases[] = {
-      "Sun, 06 Nov 1994 08:49:37 GMT",
-      "Monday, 06-Nov-94 08:49:37 GMT",
-      "Mon Nov  6 08:49:37 1994",
-      "Sun, 00 Nov 1994 99:99:99 GMT",
-      "Sunday, 32-Nov-94 99:99:99 GMT",
-      "Sun Nov 32 99:99:99 1994",
+      "Sun, 06 Nov 1994 08:49:37 GMT",  "Monday, 06-Nov-94 08:49:37 GMT",
+      "Mon Nov  6 08:49:37 1994",       "Sun, 00 Nov 1994 99:99:99 GMT",
+      "Sunday, 32-Nov-94 99:99:99 GMT", "Sun Nov 32 99:99:99 1994",
   };
   for (const auto source : cases) {
     DOBA_EXPECT(if_unmodified_since::check(source));

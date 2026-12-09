@@ -36,6 +36,9 @@ using martianlabs::doba::http_server;
 using martianlabs::doba::tests::integration::receive_http_response;
 using martianlabs::doba::tests::integration::tcpip_client;
 using martianlabs::doba::tests::integration::test_helper;
+// +===========================================================================+
+// | [>] register_echo_route                                      ( function ) |
+// +---------------------------------------------------------------------------+
 void register_echo_route(http_server<>& http_server) {
   using martianlabs::doba::protocol::http::v11::request;
   using martianlabs::doba::protocol::http::v11::response;

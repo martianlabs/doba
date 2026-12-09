@@ -56,6 +56,9 @@ inline void require(bool condition, const std::string& message) {
   if (!condition) throw std::runtime_error(message);
 }
 
+// +===========================================================================+
+// | [>] environment_value                                        ( function ) |
+// +---------------------------------------------------------------------------+
 inline std::optional<std::string> environment_value(const char* name) {
 #ifdef _WIN32
   char* data = nullptr;
@@ -72,6 +75,9 @@ inline std::optional<std::string> environment_value(const char* name) {
 #endif
 }
 
+// +===========================================================================+
+// | [>] read                                                     ( function ) |
+// +---------------------------------------------------------------------------+
 inline std::string read(const fs::path& path) {
   std::ifstream input(path, std::ios::binary);
   require(input.is_open(), "Cannot read: " + path.string());
@@ -81,6 +87,9 @@ inline std::string read(const fs::path& path) {
   return result.str();
 }
 
+// +===========================================================================+
+// | [>] write                                                    ( function ) |
+// +---------------------------------------------------------------------------+
 inline void write(const fs::path& path, std::string_view value) {
   if (!path.parent_path().empty()) {
     fs::create_directories(path.parent_path());
@@ -91,12 +100,18 @@ inline void write(const fs::path& path, std::string_view value) {
   require(!output.fail(), "Cannot write: " + path.string());
 }
 
+// +===========================================================================+
+// | [>] trim                                                     ( function ) |
+// +---------------------------------------------------------------------------+
 inline std::string trim(std::string value) {
   auto first = value.find_first_not_of(" \t\r\n");
   if (first == std::string::npos) return {};
   return value.substr(first, value.find_last_not_of(" \t\r\n") - first + 1);
 }
 
+// +===========================================================================+
+// | [>] lines                                                    ( function ) |
+// +---------------------------------------------------------------------------+
 inline std::vector<std::string> lines(const std::string& value) {
   std::vector<std::string> result;
   std::istringstream stream(value);
@@ -141,16 +156,23 @@ class temporary_directory {
   const fs::path& path() const { return path_; }
 };
 
+// +===========================================================================+
+// | [>] clean_diagnostics                                        ( function ) |
+// +---------------------------------------------------------------------------+
 inline void clean_diagnostics(const std::string& text) {
   static const std::regex report(
       "(?:ERROR|WARNING|SUMMARY|FATAL):\\s*"
       "(?:Address|Leak|Memory|Thread|UndefinedBehavior)Sanitizer|"
       "(?:Address|Leak|Memory|Thread|UndefinedBehavior)Sanitizer:"
-      "\\s*(?:DEADLYSIGNAL|CHECK failed|reported [0-9]+ warnings)|runtime error:");
+      "\\s*(?:DEADLYSIGNAL|CHECK failed|reported [0-9]+ warnings)|runtime "
+      "error:");
   require(!std::regex_search(text, report),
           "Sanitizer diagnostic in child process:\n" + text);
 }
 
+// +===========================================================================+
+// | [>] guarded                                                  ( function ) |
+// +---------------------------------------------------------------------------+
 template <class Function>
 int guarded(Function function) {
   try {

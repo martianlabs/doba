@@ -273,6 +273,9 @@ DOBA_TEST("reader adopts and moves an open file with a shared read cursor") {
   DOBA_EXPECT(!failed.ok());
 }
 
+// +===========================================================================+
+// | [>] only unowned borrowed readers can rebind their          ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("only unowned borrowed readers can rebind their remaining view") {
   const std::string first = "abcdef", second = "ABCDEF";
   auto borrowed = reader::borrowed(std::as_bytes(std::span(first)));
@@ -301,6 +304,9 @@ DOBA_TEST("only unowned borrowed readers can rebind their remaining view") {
   DOBA_EXPECT_EQUAL(output, first);
 }
 
+// +===========================================================================+
+// | [>] shared readers reject a missing owner                   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("shared readers reject a missing owner") {
   const std::string input = "borrowed";
   bool rejected = false;

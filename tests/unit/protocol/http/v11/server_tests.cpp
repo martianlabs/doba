@@ -32,9 +32,9 @@
 #include <type_traits>
 #include <utility>
 
-#include "http_server.h"
 #include "../../../../helpers/concurrency.h"
 #include "../../../../helpers/tool_response.h"
+#include "http_server.h"
 #include "test_helper.h"
 
 namespace {
@@ -145,11 +145,9 @@ using test_transport = memory_transport<
 std::string send_request(std::string_view method = "GET",
                          std::string_view path = "/") {
   if (!test_transport::instance) throw std::logic_error("No test transport");
-  return test_transport::instance
-      ->receive(std::string(method) + " " + std::string(path) +
-                " HTTP/1.1\r\nHost: " +
-                std::string(method == "CONNECT" ? path : "example.com") +
-                "\r\n\r\n");
+  return test_transport::instance->receive(
+      std::string(method) + " " + std::string(path) + " HTTP/1.1\r\nHost: " +
+      std::string(method == "CONNECT" ? path : "example.com") + "\r\n\r\n");
 }
 
 // /////////////////////////////////////////////////////////////////////////////
@@ -214,16 +212,12 @@ DOBA_TEST("HTTP server builds transport after route registration") {
               router<http::request, http::response>,
               http::engine<http::request, http::response>, memory_transport>
       value;
-  DOBA_EXPECT_EQUAL(
-      (test_transport::instance),
-      nullptr);
+  DOBA_EXPECT_EQUAL((test_transport::instance), nullptr);
   value.add_route("GET", "/", [](const http::request&, http::response& res) {
     res.ok_200();
   });
   value.start();
-  DOBA_EXPECT(
-      (test_transport::instance !=
-       nullptr));
+  DOBA_EXPECT((test_transport::instance != nullptr));
   DOBA_EXPECT(send_request().starts_with("HTTP/1.1 200 "));
 }
 
@@ -273,16 +267,12 @@ DOBA_TEST("server suppresses error bodies only for known HEAD requests") {
       value;
   value.start();
   DOBA_EXPECT(test_transport::instance != nullptr);
-  const auto bytes =
-      test_transport::instance
-          ->receive(
-              "HEAD / HTTP/1.1\r\nHost: example.com\r\n"
-              "Content-Length: invalid\r\n\r\n");
+  const auto bytes = test_transport::instance->receive(
+      "HEAD / HTTP/1.1\r\nHost: example.com\r\n"
+      "Content-Length: invalid\r\n\r\n");
   DOBA_EXPECT(bytes.starts_with("HTTP/1.1 400 "));
   DOBA_EXPECT(bytes.ends_with("\r\n\r\n"));
-  DOBA_EXPECT(
-      (test_transport::instance
-           ->closed));
+  DOBA_EXPECT((test_transport::instance->closed));
   // A fresh GET connection must still emit its error representation.
   test_transport::instance->stop();
   test_transport::instance->start();
@@ -293,7 +283,6 @@ DOBA_TEST("server suppresses error bodies only for known HEAD requests") {
   const auto boundary = get.find("\r\n\r\n");
   DOBA_EXPECT(boundary != std::string::npos);
   DOBA_EXPECT(get.size() > boundary + 4);
-
 }
 
 // +===========================================================================+
@@ -315,8 +304,7 @@ DOBA_TEST("failed starts release the date server") {
     res.ok_200();
   });
   DOBA_EXPECT(test_transport::instance != nullptr);
-  test_transport::instance->fail =
-      false;
+  test_transport::instance->fail = false;
   value.start();
   const auto bytes = send_request();
   DOBA_EXPECT(bytes.starts_with("HTTP/1.1 200 "));
@@ -340,14 +328,10 @@ DOBA_TEST("server accepts new connections after handler failure") {
   });
   value.start();
   DOBA_EXPECT(send_request("GET", "/fail").starts_with("HTTP/1.1 500 "));
-  DOBA_EXPECT(
-      (test_transport::instance
-           ->closed));
+  DOBA_EXPECT((test_transport::instance->closed));
   DOBA_EXPECT(send_request().empty());
-  test_transport::instance
-      ->stop();
-  test_transport::instance
-      ->start();
+  test_transport::instance->stop();
+  test_transport::instance->start();
   DOBA_EXPECT(send_request().starts_with("HTTP/1.1 200 "));
 }
 
@@ -389,17 +373,17 @@ DOBA_TEST("server rejects route registration during startup") {
   std::promise<void> resume;
   auto entered_signal = entered.get_future();
   auto resume_signal = resume.get_future().share();
-  test_transport::on_start =
-      [&]() {
-        entered.set_value();
-        if (resume_signal.wait_for(std::chrono::seconds(5)) !=
-            std::future_status::ready)
-          throw std::runtime_error("Startup fixture was not released");
-      };
+  test_transport::on_start = [&]() {
+    entered.set_value();
+    if (resume_signal.wait_for(std::chrono::seconds(5)) !=
+        std::future_status::ready)
+      throw std::runtime_error("Startup fixture was not released");
+  };
   auto starter = std::async(std::launch::async, [&]() { value.start(); });
   martianlabs::doba::tests::scope_exit cleanup([&] {
     if (resume_signal.wait_for(std::chrono::seconds(0)) !=
-        std::future_status::ready) resume.set_value();
+        std::future_status::ready)
+      resume.set_value();
     if (starter.valid()) starter.wait();
     test_transport::on_start = {};
   });
@@ -446,6 +430,9 @@ DOBA_TEST("server accepts route registration after stop") {
   DOBA_EXPECT(send_request("GET", "/late").ends_with("\r\n\r\nlate"));
 }
 
+// +===========================================================================+
+// | [>] live middleware registration is rejected and works      ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("live middleware registration is rejected and works after stop") {
   http_server<http::request, http::response,
               router<http::request, http::response>,
@@ -461,12 +448,12 @@ DOBA_TEST("live middleware registration is rejected and works after stop") {
     res.set_header("X-Registration", "late");
   };
   auto register_late = [&] {
-    value.add_route("GET", "/late",
-                    [](const http::request&, http::response& res) {
-                      res.ok_200().set_body("late");
-                    },
-                    martianlabs::doba::protocol::http::middleware_chain{
-                        middleware});
+    value.add_route(
+        "GET", "/late",
+        [](const http::request&, http::response& res) {
+          res.ok_200().set_body("late");
+        },
+        martianlabs::doba::protocol::http::middleware_chain{middleware});
   };
   value.start();
   bool rejected = false;
@@ -478,8 +465,14 @@ DOBA_TEST("live middleware registration is rejected and works after stop") {
   }
   DOBA_EXPECT(rejected);
   auto parsed = [&](std::string_view path) {
+    // +=======================================================================+
+    // | [>] stream                                                 ( struct ) |
+    // +-----------------------------------------------------------------------+
     struct stream {
       std::string_view remaining;
+      // +=====================================================================+
+      // | [>] receive                                              ( public ) |
+      // +---------------------------------------------------------------------+
       std::string receive(std::size_t count) {
         auto part = remaining.substr(0, count);
         remaining.remove_prefix(part.size());
@@ -490,7 +483,7 @@ DOBA_TEST("live middleware registration is rejected and works after stop") {
     stream input{wire};
     auto result = martianlabs::doba::tests::tools::response(input, true);
     martianlabs::doba::tests::tools::require(input.remaining.empty(),
-                                           "Trailing registration reply");
+                                             "Trailing registration reply");
     return result;
   };
   const auto kept = parsed("/");

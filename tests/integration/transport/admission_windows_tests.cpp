@@ -99,6 +99,9 @@ struct observing_engine {
   // +-------------------------------------------------------------------------+
   processing_result on_processing_turn(bool) { return {}; }
 };
+// +===========================================================================+
+// | [>] admission_fairness                                       ( function ) |
+// +---------------------------------------------------------------------------+
 template <template <class, class> class Transport, class Peer, class Policies>
 void admission_fairness(Policies p) {
   auto state = std::make_shared<flow_state>();
@@ -132,9 +135,9 @@ void admission_fairness(Policies p) {
       if (!rejected) {
         throw std::runtime_error(
             "Admission rejection failed: operation=" +
-            std::string(excess.operation()) + ", error=" +
-            std::string(excess.error()) + ", native_error=" +
-            std::to_string(excess.native_error()));
+            std::string(excess.operation()) +
+            ", error=" + std::string(excess.error()) +
+            ", native_error=" + std::to_string(excess.native_error()));
       }
     }
   });
@@ -155,6 +158,9 @@ void admission_fairness(Policies p) {
 
 }  // namespace
 
+// +===========================================================================+
+// | [>] TCP admitted traffic progresses while excess peers are  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("TCP admitted traffic progresses while excess peers are rejected") {
   admission_fairness<transport::tcp, plain_peer>(transport::tcp_policies{});
 }

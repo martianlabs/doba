@@ -42,7 +42,7 @@ using namespace martianlabs::doba::protocol::http::v11;
 // /////////////////////////////////////////////////////////////////////////////
 int main() {
   http_server<> http_server({.ip = "0.0.0.0", .port = "8080"});
-// docs:begin echo-handler
+  // docs:begin echo-handler
   http_server.add_route("POST", "/echo", [](const request& req, response& res) {
     res.ok_200();
     // The same reader handles Content-Length and chunked bodies.
@@ -67,7 +67,7 @@ int main() {
     res.add_header("Content-Type", "text/plain; charset=utf-8").set_body(text);
     return;
   });
-// docs:end echo-handler
+  // docs:end echo-handler
   http_server.start();
   signaler::wait();
   return 0;

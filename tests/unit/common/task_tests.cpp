@@ -37,12 +37,18 @@ using martianlabs::doba::common::task_execution;
 template <typename Tty>
 concept task_available = requires { typename task<Tty>; };
 
+// +===========================================================================+
+// | [>] run                                                      ( function ) |
+// +---------------------------------------------------------------------------+
 task<> run(int& steps) {
   ++steps;
   co_await martianlabs::doba::common::yield();
   ++steps;
 }
 
+// +===========================================================================+
+// | [>] retain                                                   ( function ) |
+// +---------------------------------------------------------------------------+
 task<> retain(std::shared_ptr<int>) { co_return; }
 }  // namespace
 

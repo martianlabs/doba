@@ -31,6 +31,9 @@
 #include "protocol/http/common/header_names.h"
 #include "protocol/http/common/headers/www_authenticate.h"
 namespace martianlabs::doba::protocol::http::auth {
+// +===========================================================================+
+// | [>] apply                                                    ( function ) |
+// +---------------------------------------------------------------------------+
 template <typename Q, typename S>
 bool apply(const std::function<authentication_result(const Q&)>& authenticate,
            const Q& request, S& response) {

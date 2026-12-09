@@ -59,11 +59,14 @@ using martianlabs::doba::common::filesystem;
 namespace {
 using martianlabs::doba::http_server;
 using namespace martianlabs::doba::protocol::http::v11;
+using martianlabs::doba::tests::integration::http_test_response;
 using martianlabs::doba::tests::integration::receive_http_response;
 using martianlabs::doba::tests::integration::tcpip_client;
-using martianlabs::doba::tests::integration::http_test_response;
 
 // Read only the head: the fixed-length GET payload is consumed after the gate.
+// +===========================================================================+
+// | [>] receive_download_head                                    ( function ) |
+// +---------------------------------------------------------------------------+
 std::optional<http_test_response> receive_download_head(tcpip_client& client,
                                                         std::size_t size) {
   auto result = receive_http_response(client, true);
@@ -142,6 +145,9 @@ DOBA_TEST("HTTP static files reject escapes and expose current file contents") {
   value.add_controller<static_file_server>("/", directory.path());
   value.start();
   DOBA_EXPECT(client.connect(port));
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view method;
     std::string_view path;
@@ -212,7 +218,8 @@ DOBA_TEST("HTTP static files handle concurrent and abandoned downloads") {
         }
         auto result = receive_http_response(client);
         if (result && result->status == "HTTP/1.1 200 OK" &&
-            result->body == body) completed++;
+            result->body == body)
+          completed++;
       });
     }
   }
@@ -222,6 +229,9 @@ DOBA_TEST("HTTP static files handle concurrent and abandoned downloads") {
   DOBA_EXPECT(!fs::exists(directory.path() / "large"));
 }
 
+// +===========================================================================+
+// | [>] HTTP cached files preserve pipelines conditions and     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("HTTP cached files preserve pipelines conditions and byte ranges") {
   file_directory directory;
   directory.write("file.txt", "0123456789");
@@ -244,7 +254,8 @@ DOBA_TEST("HTTP cached files preserve pipelines conditions and byte ranges") {
   DOBA_EXPECT(!tag.starts_with("W/"));
   DOBA_EXPECT(client.send_all(
       "GET /file.txt HTTP/1.1\r\nHost: a\r\nIf-None-Match: " + tag +
-      "\r\n\r\nGET /file.txt HTTP/1.1\r\nHost: a\r\nRange: bytes=3-6\r\nIf-Range: " +
+      "\r\n\r\nGET /file.txt HTTP/1.1\r\nHost: a\r\nRange: "
+      "bytes=3-6\r\nIf-Range: " +
       tag + "\r\n\r\n"));
   auto unchanged = receive_http_response(client);
   DOBA_EXPECT(unchanged.has_value());
@@ -293,6 +304,9 @@ DOBA_TEST("HTTP cached files preserve pipelines conditions and byte ranges") {
   server.stop();
 }
 
+// +===========================================================================+
+// | [>] HTTP cached downloads survive invalidation disconnect   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "HTTP cached downloads survive invalidation disconnect and shutdown") {
   using martianlabs::doba::tests::manual_event;
@@ -321,7 +335,8 @@ DOBA_TEST(
       clients.emplace_back([&, i] {
         tcpip_client client;
         if (!client.connect(port) ||
-            !client.send_all("GET /file HTTP/1.1\r\nHost: a\r\n\r\n")) return;
+            !client.send_all("GET /file HTTP/1.1\r\nHost: a\r\n\r\n"))
+          return;
         const auto started = receive_download_head(client, body.size());
         if (!started) return;
         if (i == 0) {
@@ -353,19 +368,23 @@ DOBA_TEST(
   server.stop();
   cache->clear();
   std::size_t consumed = 0;
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(3);
   for (;;) {
-    const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
-        deadline - std::chrono::steady_clock::now());
+    const auto remaining =
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            deadline - std::chrono::steady_clock::now());
     DOBA_EXPECT(remaining.count() > 0);
     const auto bytes = interrupted.receive_some(8192, remaining);
     if (!bytes) {
-      DOBA_EXPECT(interrupted.error() == "eof" ||
-                  (interrupted.error() == "socket" && interrupted.connection_reset()));
+      DOBA_EXPECT(
+          interrupted.error() == "eof" ||
+          (interrupted.error() == "socket" && interrupted.connection_reset()));
       break;
     }
     DOBA_EXPECT(bytes->size() <= body.size() - consumed);
-    DOBA_EXPECT_EQUAL(*bytes, std::string_view(body).substr(consumed, bytes->size()));
+    DOBA_EXPECT_EQUAL(*bytes,
+                      std::string_view(body).substr(consumed, bytes->size()));
     consumed += bytes->size();
   }
 }
@@ -459,7 +478,8 @@ DOBA_TEST(
       clients.emplace_back([&] {
         tcpip_client client;
         if (!client.connect(port) ||
-            !client.send_all("GET /file HTTP/1.1\r\nHost: a\r\n\r\n")) return;
+            !client.send_all("GET /file HTTP/1.1\r\nHost: a\r\n\r\n"))
+          return;
         if (!receive_download_head(client, body.size())) return;
         if (heads.fetch_add(1) + 1 == 8) ready.open();
         if (!release.wait_for()) return;
@@ -469,7 +489,8 @@ DOBA_TEST(
         for (unsigned request_index = 1; request_index < 20; ++request_index) {
           if (!client.send_all("GET /file HTTP/1.1\r\nHost: a\r\n\r\n")) return;
           const auto result = receive_http_response(client);
-          if (!result || result->status != "HTTP/1.1 200 OK" || result->body != body)
+          if (!result || result->status != "HTTP/1.1 200 OK" ||
+              result->body != body)
             return;
           ++completed;
         }

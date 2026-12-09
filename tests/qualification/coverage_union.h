@@ -46,6 +46,9 @@ struct source_coverage {
 };
 using coverage_files = std::map<std::string, source_coverage>;
 
+// +===========================================================================+
+// | [>] production_name                                          ( function ) |
+// +---------------------------------------------------------------------------+
 inline std::string production_name(const fs::path& filename,
                                    const fs::path& canonical_root) {
   auto relative = fs::weakly_canonical(filename)
@@ -54,6 +57,9 @@ inline std::string production_name(const fs::path& filename,
   return relative.starts_with("include/") ? relative : "";
 }
 
+// +===========================================================================+
+// | [>] merge                                                    ( function ) |
+// +---------------------------------------------------------------------------+
 inline void merge(coverage_files& files, const json& document,
                   const std::string& lcov, const fs::path& root) {
   auto canonical_root = fs::canonical(root);
@@ -93,7 +99,8 @@ inline void merge(coverage_files& files, const json& document,
       auto comma = line.find(',');
       require(comma != std::string::npos, "Invalid LCOV line");
       unsigned number = 0;
-      auto parsed = std::from_chars(line.data() + 3, line.data() + comma, number);
+      auto parsed =
+          std::from_chars(line.data() + 3, line.data() + comma, number);
       require(parsed.ec == std::errc{} && parsed.ptr == line.data() + comma &&
                   number > 0,
               "Invalid LCOV source line");
@@ -111,6 +118,9 @@ inline void merge(coverage_files& files, const json& document,
   }
 }
 
+// +===========================================================================+
+// | [>] module                                                   ( function ) |
+// +---------------------------------------------------------------------------+
 inline std::string module(const std::string& name) {
   if (name.starts_with("include/common/")) return "common";
   if (name.starts_with("include/network/")) return "network";
@@ -133,6 +143,9 @@ inline std::string module(const std::string& name) {
                                                   : "public-contracts";
 }
 
+// +===========================================================================+
+// | [>] summarize                                                ( function ) |
+// +---------------------------------------------------------------------------+
 inline json summarize(const coverage_files& files, const fs::path& root) {
   require(!files.empty(), "No production coverage found");
   json groups(json::object{}), uncovered(json::array{});
@@ -200,6 +213,9 @@ inline json summarize(const coverage_files& files, const fs::path& root) {
       {"uncovered_branch_outcomes", uncovered}};
 }
 
+// +===========================================================================+
+// | [>] enforce                                                  ( function ) |
+// +---------------------------------------------------------------------------+
 inline void enforce(const json& summary, const json& baseline) {
   auto& groups = summary["modules"];
   for (const auto& [name, current] : groups.members()) {
@@ -249,6 +265,9 @@ inline void enforce(const json& summary, const json& baseline) {
   }
 }
 
+// +===========================================================================+
+// | [>] escape_html                                              ( function ) |
+// +---------------------------------------------------------------------------+
 inline std::string escape_html(std::string_view text) {
   std::string output;
   for (char character : text) {
@@ -275,6 +294,9 @@ inline std::string escape_html(std::string_view text) {
   return output;
 }
 
+// +===========================================================================+
+// | [>] markdown_report                                          ( function ) |
+// +---------------------------------------------------------------------------+
 inline std::string markdown_report(const json& summary) {
   std::ostringstream output;
   output << "# Release source coverage\n\n"
@@ -303,6 +325,9 @@ inline std::string markdown_report(const json& summary) {
   return output.str();
 }
 
+// +===========================================================================+
+// | [>] html_report                                              ( function ) |
+// +---------------------------------------------------------------------------+
 inline void html_report(const coverage_files& files, const json& summary,
                         const fs::path& root, const fs::path& output) {
   require(fs::create_directory(output), "Fresh HTML directory required");

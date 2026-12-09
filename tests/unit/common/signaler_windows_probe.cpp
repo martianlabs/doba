@@ -22,15 +22,16 @@
 // implied. See the License for the specific language governing
 // permissions and limitations under the License.
 
-
-#include "platform.h"
-
 #include <system_error>
 #include <vector>
 
+#include "platform.h"
 #include "test_helper.h"
 
 namespace {
+// +===========================================================================+
+// | [>] registration                                               ( struct ) |
+// +---------------------------------------------------------------------------+
 struct registration {
   PHANDLER_ROUTINE handler;
   BOOL add;
@@ -40,6 +41,9 @@ bool fail_install = false;
 bool callback_results = true;
 DWORD event = CTRL_C_EVENT;
 
+// +===========================================================================+
+// | [>] control                                                  ( function ) |
+// +---------------------------------------------------------------------------+
 BOOL WINAPI control(PHANDLER_ROUTINE handler, BOOL add) {
   calls.push_back({handler, add});
   if (!add) return TRUE;
@@ -61,6 +65,9 @@ BOOL WINAPI control(PHANDLER_ROUTINE handler, BOOL add) {
 #include "common/signaler_windows.h"
 #undef SetConsoleCtrlHandler
 
+// +===========================================================================+
+// | [>] signaler unregisters the same console callback after    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("signaler unregisters the same console callback after either event") {
   fail_install = false;
   callback_results = true;
@@ -77,6 +84,9 @@ DOBA_TEST("signaler unregisters the same console callback after either event") {
   }
 }
 
+// +===========================================================================+
+// | [>] signaler reports console registration failure and       ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("signaler reports console registration failure and permits retry") {
   fail_install = true;
   calls.clear();
@@ -84,8 +94,8 @@ DOBA_TEST("signaler reports console registration failure and permits retry") {
   try {
     martianlabs::doba::common::signaler::wait();
   } catch (const std::system_error& error) {
-    rejected = error.code() == std::error_code(ERROR_ACCESS_DENIED,
-                                              std::system_category());
+    rejected = error.code() ==
+               std::error_code(ERROR_ACCESS_DENIED, std::system_category());
   }
   fail_install = false;
   DOBA_EXPECT(rejected);

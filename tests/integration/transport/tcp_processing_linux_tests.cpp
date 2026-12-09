@@ -95,6 +95,9 @@ struct turn_engine {
   processing_result on_processing_turn(bool idle) { return turn(*this, idle); }
 };
 
+// +===========================================================================+
+// | [>] accepted_socket                                          ( function ) |
+// +---------------------------------------------------------------------------+
 int accepted_socket(std::uint16_t port) {
   const auto directory = std::filesystem::directory_iterator("/proc/self/fd");
   for (const auto& entry : directory) {
@@ -114,6 +117,9 @@ int accepted_socket(std::uint16_t port) {
   return -1;
 }
 
+// +===========================================================================+
+// | [>] timer_descriptors                                        ( function ) |
+// +---------------------------------------------------------------------------+
 std::vector<int> timer_descriptors() {
   std::vector<int> result;
   const auto directory = std::filesystem::directory_iterator("/proc/self/fd");
@@ -127,6 +133,9 @@ std::vector<int> timer_descriptors() {
   return result;
 }
 
+// +===========================================================================+
+// | [>] wait_until                                               ( function ) |
+// +---------------------------------------------------------------------------+
 template <typename Predicate>
 bool wait_until(Predicate predicate) {
   const auto end = clock_type::now() + 3s;
@@ -138,6 +147,9 @@ bool wait_until(Predicate predicate) {
 }
 }  // namespace
 
+// +===========================================================================+
+// | [>] Linux delivers output-idle processing without a socket  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Linux delivers output-idle processing without a socket write edge") {
   std::atomic<std::size_t> calls{0};
   auto factory = [&] {
@@ -169,6 +181,9 @@ DOBA_TEST("Linux delivers output-idle processing without a socket write edge") {
   DOBA_EXPECT_EQUAL(calls.load(), 1U);
 }
 
+// +===========================================================================+
+// | [>] Linux preserves a future deadline while an immediate    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Linux preserves a future deadline while an immediate turn runs") {
   std::atomic<bool> early{false}, first_before_deadline{false};
   std::atomic<std::size_t> calls{0};
@@ -209,6 +224,9 @@ DOBA_TEST("Linux preserves a future deadline while an immediate turn runs") {
   DOBA_EXPECT(!early.load());
 }
 
+// +===========================================================================+
+// | [>] Linux deadline turns progress while a reader has        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Linux deadline turns progress while a reader has blocked TX") {
   const std::string body(1024 * 1024, 's');
   std::promise<bool> timer_fired;
@@ -253,6 +271,9 @@ DOBA_TEST("Linux deadline turns progress while a reader has blocked TX") {
   server.stop();
 }
 
+// +===========================================================================+
+// | [>] Linux creates one lazy worker timer and cancels it      ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Linux creates one lazy worker timer and cancels it across restart") {
   const auto initial = timer_descriptors().size();
   std::atomic<std::size_t> receives{0};
@@ -301,6 +322,9 @@ DOBA_TEST("Linux creates one lazy worker timer and cancels it across restart") {
   }
 }
 
+// +===========================================================================+
+// | [>] Linux cancels old timer identity before a socket        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "Linux cancels old timer identity before a socket descriptor is reused") {
   std::atomic<std::size_t> created{0}, connected{0}, disconnected{0}, turns{0};
@@ -356,6 +380,9 @@ DOBA_TEST(
   DOBA_EXPECT_EQUAL(turns.load(), 0U);
 }
 
+// +===========================================================================+
+// | [>] Linux HTTP runs concurrent timed handlers with ordered  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "Linux HTTP runs concurrent timed handlers with ordered mixed output") {
   tcpip_client peer;
@@ -395,6 +422,9 @@ DOBA_TEST(
   DOBA_EXPECT_EQUAL(completed.load(), 3U);
 }
 
+// +===========================================================================+
+// | [>] Linux sleeping HTTP connection leaves the same worker   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("Linux sleeping HTTP connection leaves the same worker available") {
   tcpip_client slow, fast;
   const auto port = slow.find_available_port();
@@ -429,6 +459,9 @@ DOBA_TEST("Linux sleeping HTTP connection leaves the same worker available") {
   DOBA_EXPECT_EQUAL(live.load(), 0U);
 }
 
+// +===========================================================================+
+// | [>] Linux delivers supported interest combinations and      ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "Linux delivers supported interest combinations and honors max time") {
   for (unsigned condition : {1U, 2U, 4U, 7U}) {

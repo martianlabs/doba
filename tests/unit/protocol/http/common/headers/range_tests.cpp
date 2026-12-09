@@ -41,8 +41,7 @@ DOBA_TEST("check accepts valid values") {
   constexpr std::string_view cases[] = {
       "bytes=0-499",    "bytes=500-999",  "bytes=9500-", "bytes=-500",
       "bytes=0-0,-1",   "bytes=0-0, 2-3", "bytes= 0-1",  "bytes=0-1,",
-      "bytes=0-1,,2-3", "items=1-2",      "example=abc",
-      "bytes=0-1,2-3,-4",
+      "bytes=0-1,,2-3", "items=1-2",      "example=abc", "bytes=0-1,2-3,-4",
   };
   for (const auto source : cases) {
     DOBA_EXPECT(range::check(source));
@@ -110,7 +109,7 @@ DOBA_TEST("check accepts unit and list alternatives") {
       std::to_string(std::numeric_limits<std::size_t>::max());
   for (const auto& number : {maximum, maximum + "0", std::string(4096, '9')}) {
     for (const auto& value : {"bytes=" + number + "-" + number,
-                             "bytes=" + number + "-", "bytes=-" + number}) {
+                              "bytes=" + number + "-", "bytes=-" + number}) {
       martianlabs::doba::tests::unit::test_helper::set_context(value);
       DOBA_EXPECT(range::check(value));
       DOBA_EXPECT(!range::check(value + "x"));
@@ -131,10 +130,9 @@ DOBA_TEST("check rejects unit and list alternatives") {
     DOBA_EXPECT(!range::check(source));
   }
   for (const auto invalid : {"-", "+1-2", "0-+2", "0-1x", "0 - 1", "word"}) {
-    for (const auto& value : {
-             "bytes=" + std::string(invalid) + ",0-1,2-3",
-             "bytes=0-1," + std::string(invalid) + ",2-3",
-             "bytes=0-1,2-3," + std::string(invalid)}) {
+    for (const auto& value : {"bytes=" + std::string(invalid) + ",0-1,2-3",
+                              "bytes=0-1," + std::string(invalid) + ",2-3",
+                              "bytes=0-1,2-3," + std::string(invalid)}) {
       martianlabs::doba::tests::unit::test_helper::set_context(value);
       DOBA_EXPECT(!range::check(value));
     }

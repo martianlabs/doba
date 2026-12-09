@@ -142,10 +142,10 @@ DOBA_TEST("check rejects authentication parameter boundaries") {
     DOBA_EXPECT(!authentication_info::check(source));
   }
   for (const auto invalid : {"bad=", "=bad", "bad=\"x\"junk"}) {
-    for (const auto& list : {
-             std::string(invalid) + ", ok=value, tail=value",
-             "ok=value, " + std::string(invalid) + ", tail=value",
-             "ok=value, tail=value, " + std::string(invalid)}) {
+    for (const auto& list :
+         {std::string(invalid) + ", ok=value, tail=value",
+          "ok=value, " + std::string(invalid) + ", tail=value",
+          "ok=value, tail=value, " + std::string(invalid)}) {
       martianlabs::doba::tests::unit::test_helper::set_context(list);
       DOBA_EXPECT(!authentication_info::check(list));
     }

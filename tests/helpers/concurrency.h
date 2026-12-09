@@ -108,9 +108,18 @@ class manual_event {
     return changed_.wait_for(lock, timeout,
                              [this, count] { return arrivals_ >= count; });
   }
+  // +=========================================================================+
+  // | [>] awaiter                                                  ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct awaiter {
     manual_event& owner;
+    // +=======================================================================+
+    // | [>] await_ready                                            ( public ) |
+    // +-----------------------------------------------------------------------+
     bool await_ready() const noexcept { return false; }
+    // +=======================================================================+
+    // | [>] await_suspend                                          ( public ) |
+    // +-----------------------------------------------------------------------+
     bool await_suspend(std::coroutine_handle<> handle) {
       std::lock_guard lock(owner.mutex_);
       ++owner.arrivals_;
@@ -119,8 +128,14 @@ class manual_event {
       owner.pending_.push_back(handle);
       return true;
     }
+    // +=======================================================================+
+    // | [>] await_resume                                           ( public ) |
+    // +-----------------------------------------------------------------------+
     void await_resume() const noexcept {}
   };
+  // +=========================================================================+
+  // | [>] operator co_await                                        ( public ) |
+  // +-------------------------------------------------------------------------+
   awaiter operator co_await() noexcept { return {*this}; }
 
  private:

@@ -64,6 +64,9 @@ struct plain_peer {
   // +-------------------------------------------------------------------------+
   auto receive(std::size_t size) { return socket.receive(size); }
 };
+// +===========================================================================+
+// | [>] reply                                                    ( function ) |
+// +---------------------------------------------------------------------------+
 template <class Peer>
 bool reply(Peer& peer, std::string_view expected) {
   const auto response = receive_http_response(peer.socket);
@@ -72,6 +75,9 @@ bool reply(Peer& peer, std::string_view expected) {
          response->header("Content-Length") == std::to_string(expected.size());
 }
 
+// +===========================================================================+
+// | [>] connection_zero_and_snapshot                             ( function ) |
+// +---------------------------------------------------------------------------+
 template <class Server, class Peer, class Policies>
 void connection_zero_and_snapshot(Policies p) {
   for (std::size_t maximum : {0u, 1u}) {
@@ -104,6 +110,9 @@ void connection_zero_and_snapshot(Policies p) {
   }
 }
 
+// +===========================================================================+
+// | [>] terminal_source                                          ( function ) |
+// +---------------------------------------------------------------------------+
 template <class Server, class Peer, class Policies>
 void terminal_source(Policies p) {
   tcpip_client probe;
@@ -139,10 +148,16 @@ void terminal_source(Policies p) {
 
 }  // namespace
 
+// +===========================================================================+
+// | [>] TCP connection zero and policy snapshots apply to a     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("TCP connection zero and policy snapshots apply to a real listener") {
   connection_zero_and_snapshot<http_server<>, plain_peer>(
       transport::tcp_policies{});
 }
+// +===========================================================================+
+// | [>] TCP streams one reader and accepts the next request     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "TCP streams one reader and accepts the next request after it drains") {
   terminal_source<http_server<>, plain_peer>(transport::tcp_policies{});

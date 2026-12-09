@@ -788,8 +788,8 @@ DOBA_TEST("HTTP/1.1 rejects invalid header syntax and its successor") {
   http_server.start();
   // Calibrate the watched route before sending the rejected pipeline.
   DOBA_EXPECT(client.connect(port));
-  DOBA_EXPECT(client.send_all(
-      "GET /resource HTTP/1.1\r\nHost: example.com\r\n\r\n"));
+  DOBA_EXPECT(
+      client.send_all("GET /resource HTTP/1.1\r\nHost: example.com\r\n\r\n"));
   const auto healthy = receive_http_response(client);
   DOBA_EXPECT(healthy.has_value());
   DOBA_EXPECT_EQUAL(healthy->status, "HTTP/1.1 200 OK");
@@ -829,8 +829,8 @@ DOBA_TEST(
   http_server.start();
   // Calibrate the watched route before sending the rejected pipeline.
   DOBA_EXPECT(client.connect(port));
-  DOBA_EXPECT(client.send_all(
-      "GET /resource HTTP/1.1\r\nHost: example.com\r\n\r\n"));
+  DOBA_EXPECT(
+      client.send_all("GET /resource HTTP/1.1\r\nHost: example.com\r\n\r\n"));
   const auto healthy = receive_http_response(client);
   DOBA_EXPECT(healthy.has_value());
   DOBA_EXPECT_EQUAL(healthy->status, "HTTP/1.1 200 OK");
@@ -901,7 +901,9 @@ DOBA_TEST("HTTP/1.1 closes incomplete raw input without dispatch") {
   http_server.start();
   // The same route and framing must first accept a complete body.
   DOBA_EXPECT(client.connect(port));
-  DOBA_EXPECT(client.send_all("POST /echo HTTP/1.1\r\nHost: example.com\r\nContent-Length: 7\r\n\r\npayload"));
+  DOBA_EXPECT(
+      client.send_all("POST /echo HTTP/1.1\r\nHost: "
+                      "example.com\r\nContent-Length: 7\r\n\r\npayload"));
   const auto healthy = receive_http_response(client);
   DOBA_EXPECT(healthy.has_value());
   DOBA_EXPECT_EQUAL(healthy->status, "HTTP/1.1 200 OK");
@@ -940,7 +942,9 @@ DOBA_TEST("HTTP/1.1 closes incomplete chunked input without dispatch") {
   http_server.start();
   // The same route and framing must first accept a complete body.
   DOBA_EXPECT(client.connect(port));
-  DOBA_EXPECT(client.send_all("POST /echo HTTP/1.1\r\nHost: example.com\r\nTransfer-Encoding: chunked\r\n\r\n7\r\npayload\r\n0\r\n\r\n"));
+  DOBA_EXPECT(client.send_all(
+      "POST /echo HTTP/1.1\r\nHost: example.com\r\nTransfer-Encoding: "
+      "chunked\r\n\r\n7\r\npayload\r\n0\r\n\r\n"));
   const auto healthy = receive_http_response(client);
   DOBA_EXPECT(healthy.has_value());
   DOBA_EXPECT_EQUAL(healthy->status, "HTTP/1.1 200 OK");

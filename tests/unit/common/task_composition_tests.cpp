@@ -34,6 +34,9 @@
 
 namespace {
 using namespace martianlabs::doba::common;
+// +===========================================================================+
+// | [>] child                                                    ( function ) |
+// +---------------------------------------------------------------------------+
 task<> child(std::vector<int>& events, std::shared_ptr<int> token) {
   (void)token;
   events.push_back(1);
@@ -43,6 +46,9 @@ task<> child(std::vector<int>& events, std::shared_ptr<int> token) {
   events.push_back(3);
   throw std::runtime_error("child");
 }
+// +===========================================================================+
+// | [>] parent                                                   ( function ) |
+// +---------------------------------------------------------------------------+
 task<> parent(std::vector<int>& events, std::shared_ptr<int> token) {
   try {
     co_await child(events, std::move(token));
@@ -52,12 +58,18 @@ task<> parent(std::vector<int>& events, std::shared_ptr<int> token) {
   co_await yield();
   events.push_back(5);
 }
+// +===========================================================================+
+// | [>] uncaught                                                 ( function ) |
+// +---------------------------------------------------------------------------+
 task<> uncaught() {
   std::vector<int> events;
   co_await child(events, {});
 }
 }  // namespace
 
+// +===========================================================================+
+// | [>] nested tasks resume the suspended child then continue   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("nested tasks resume the suspended child then continue the parent") {
   std::vector<int> events;
   auto token = std::make_shared<int>();
@@ -77,6 +89,9 @@ DOBA_TEST("nested tasks resume the suspended child then continue the parent") {
   DOBA_EXPECT_EQUAL(token.use_count(), 1);
 }
 
+// +===========================================================================+
+// | [>] cancelling a parent destroys its suspended child        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("cancelling a parent destroys its suspended child") {
   std::vector<int> events;
   auto token = std::make_shared<int>();
@@ -88,6 +103,9 @@ DOBA_TEST("cancelling a parent destroys its suspended child") {
   DOBA_EXPECT(events == std::vector<int>{1});
 }
 
+// +===========================================================================+
+// | [>] uncaught nested exceptions reach the execution owner    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("uncaught nested exceptions reach the execution owner") {
   task_execution work(uncaught());
   DOBA_EXPECT(work.resume());

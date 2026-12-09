@@ -152,10 +152,10 @@ DOBA_TEST("check rejects parameter delimiters") {
     DOBA_EXPECT(!content_type::check(source));
   }
   for (const auto invalid : {"bad=", "=bad", "bad=\"x\"junk"}) {
-    for (const auto& value : {
-             "x/y;" + std::string(invalid) + ";second=two;third=three",
-             "x/y;first=one;" + std::string(invalid) + ";third=three",
-             "x/y;first=one;second=two;" + std::string(invalid)}) {
+    for (const auto& value :
+         {"x/y;" + std::string(invalid) + ";second=two;third=three",
+          "x/y;first=one;" + std::string(invalid) + ";third=three",
+          "x/y;first=one;second=two;" + std::string(invalid)}) {
       martianlabs::doba::tests::unit::test_helper::set_context(value);
       DOBA_EXPECT(!content_type::check(value));
     }

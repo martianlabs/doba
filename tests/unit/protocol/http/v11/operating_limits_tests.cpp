@@ -25,8 +25,8 @@
 #include <array>
 #include <chrono>
 #include <memory>
-#include <stdexcept>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -55,6 +55,9 @@ using common::yield;
 using namespace std::chrono_literals;
 }  // namespace
 
+// +===========================================================================+
+// | [>] decoder bounds huge incomplete heads and accepts exact  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "decoder bounds huge incomplete heads and accepts exact complete heads") {
   policies p;
@@ -69,13 +72,15 @@ DOBA_TEST(
         std::string_view first(wire.data(), cut);
         auto initial = value.deserialize(first);
         if (cut >= 64) {
-          DOBA_EXPECT_EQUAL(initial.code, deserialization_status::kInvalidSource);
+          DOBA_EXPECT_EQUAL(initial.code,
+                            deserialization_status::kInvalidSource);
           DOBA_EXPECT(initial.response.has_value());
           DOBA_EXPECT(initial.response->serialize().head.starts_with(
               "HTTP/1.1 431 Request Header Fields Too Large\r\n"));
           continue;
         }
-        DOBA_EXPECT_EQUAL(initial.code, deserialization_status::kMoreBytesNeeded);
+        DOBA_EXPECT_EQUAL(initial.code,
+                          deserialization_status::kMoreBytesNeeded);
         DOBA_EXPECT(!initial.request.has_value());
       }
       std::string_view input = std::string_view(wire).substr(cut);
@@ -109,21 +114,26 @@ DOBA_TEST(
       "HTTP/1.1 431 Request Header Fields Too Large\r\n"));
 }
 
+// +===========================================================================+
+// | [>] pending HTTP bytes enforce exact boundaries before      ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("pending HTTP bytes enforce exact boundaries before copying") {
   const std::string next_reply =
       "HTTP/1.1 200 OK\r\nDate: fixed\r\nContent-Length: 7\r\n\r\npayload";
   const std::string held_reply =
       "HTTP/1.1 200 OK\r\nDate: fixed\r\nContent-Length: 4\r\n\r\nwait";
-  for (const auto limit : {next_reply.size() - 1, next_reply.size(),
-                            next_reply.size() + 1}) {
+  for (const auto limit :
+       {next_reply.size() - 1, next_reply.size(), next_reply.size() + 1}) {
     router routes;
     auto owner = std::make_shared<const std::string>("wait");
     unsigned held_calls = 0, queued_calls = 0;
     routes.add("GET", "/wait", [&](const request&, response& res) {
       ++held_calls;
-      res.ok_200().set_header("Date", "fixed").set_body(
-          common::reader::shared(owner, std::as_bytes(std::span(*owner))),
-          owner->size());
+      res.ok_200()
+          .set_header("Date", "fixed")
+          .set_body(
+              common::reader::shared(owner, std::as_bytes(std::span(*owner))),
+              owner->size());
     });
     routes.add("GET", "/next", [&](const request&, response& res) {
       ++queued_calls;
@@ -162,6 +172,9 @@ DOBA_TEST("pending HTTP bytes enforce exact boundaries before copying") {
   }
 }
 
+// +===========================================================================+
+// | [>] deferred raw input enforces exact boundaries while the  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "deferred raw input enforces exact boundaries while the window is full") {
   for (std::size_t bytes : {7U, 8U, 9U}) {
@@ -205,6 +218,9 @@ DOBA_TEST(
   }
 }
 
+// +===========================================================================+
+// | [>] HTTP processing limits reject zero instead of enabling  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "HTTP processing limits reject zero instead of enabling unlimited work") {
   router routes;
@@ -227,7 +243,8 @@ DOBA_TEST(
         current.receive(probe::get("/"));
         DOBA_EXPECT_EQUAL(current.closes, 0);
         DOBA_EXPECT_EQUAL(current.outputs.size(), 1u);
-        DOBA_EXPECT_EQUAL(current.wire,
+        DOBA_EXPECT_EQUAL(
+            current.wire,
             "HTTP/1.1 200 OK\r\nDate: fixed\r\nContent-Length: 2\r\n\r\nok");
       } catch (const std::invalid_argument&) {
         rejected = true;

@@ -93,6 +93,9 @@ struct router_handler_signature_base {
                              std::forward<Args>(args)...);
         };
   }
+  // +=========================================================================+
+  // | [>] with_middleware                                          ( public ) |
+  // +-------------------------------------------------------------------------+
   template <typename Q, typename S, typename Chain, typename H>
   static auto with_middleware(
       Chain chain, H handler,
@@ -137,6 +140,9 @@ struct router_handler_signature_base {
       };
     }
   }
+  // +=========================================================================+
+  // | [>] skipped_handler                                          ( public ) |
+  // +-------------------------------------------------------------------------+
   static common::task<void> skipped_handler() { co_return; }
   // +=========================================================================+
   // | [>] make_parametrized                                        ( public ) |

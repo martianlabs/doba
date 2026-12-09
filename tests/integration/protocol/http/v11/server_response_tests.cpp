@@ -24,10 +24,10 @@
 
 #include <atomic>
 #include <chrono>
-#include <span>
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -276,6 +276,9 @@ DOBA_TEST("HTTP/1.1 converts response failures and recovers on new clients") {
     return;
   });
   http_server.start();
+  // +=========================================================================+
+  // | [>] failure_case                                             ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct failure_case {
     std::string_view path;
     std::string_view detail;
@@ -420,10 +423,12 @@ DOBA_TEST("HTTP closes incomplete file responses before subsequent bytes") {
       client.send_all("GET /file HTTP/1.1\r\nHost: a\r\n\r\n"
                       "GET /next HTTP/1.1\r\nHost: a\r\n\r\n"));
   std::string wire;
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(3);
   while (wire.size() < 8192) {
-    const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
-        deadline - std::chrono::steady_clock::now());
+    const auto remaining =
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            deadline - std::chrono::steady_clock::now());
     if (remaining.count() <= 0) break;
     auto byte = client.receive(1, remaining);
     if (!byte) break;
@@ -446,7 +451,8 @@ DOBA_TEST("HTTP closes incomplete file responses before subsequent bytes") {
 // | [>] response close drains each body representation          ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("HTTP/1.1 response close drains each body representation") {
-  for (const std::string_view body : {"inline", "reader", "spilled", "chunked"}) {
+  for (const std::string_view body :
+       {"inline", "reader", "spilled", "chunked"}) {
     martianlabs::doba::tests::integration::test_helper::set_context(body);
     tcpip_client client;
     const auto port = client.find_available_port();
@@ -461,8 +467,8 @@ DOBA_TEST("HTTP/1.1 response close drains each body representation") {
         if (!writer.write(expected)) throw std::runtime_error("Body failed");
         res.set_body(std::move(writer));
       } else if (body == "reader") {
-        res.set_body(martianlabs::doba::common::reader::borrowed(
-                         std::as_bytes(std::span(expected.data(), expected.size()))),
+        res.set_body(martianlabs::doba::common::reader::borrowed(std::as_bytes(
+                         std::span(expected.data(), expected.size()))),
                      expected.size());
       } else {
         res.set_body(expected);

@@ -153,7 +153,11 @@ DOBA_TEST("partial reads preserve output guards and completion") {
   DOBA_EXPECT_EQUAL(next, std::byte{'N'});
 }
 
-DOBA_TEST("borrowed raw views respect availability limits and partial progress") {
+// +===========================================================================+
+// | [>] borrowed raw views respect availability limits and      ( test-case ) |
+// +---------------------------------------------------------------------------+
+DOBA_TEST(
+    "borrowed raw views respect availability limits and partial progress") {
   constexpr std::string_view input = "payloadNEXT";
   reader_raw value(7);
   DOBA_EXPECT(!value.take_view(bytes(input), 6));
@@ -170,7 +174,8 @@ DOBA_TEST("borrowed raw views respect availability limits and partial progress")
   DOBA_EXPECT_EQUAL(view->data(), bytes(input).data() + 2);
   DOBA_EXPECT_EQUAL(view->size(), 5);
   DOBA_EXPECT_EQUAL(
-      std::string_view(reinterpret_cast<const char*>(view->data()), view->size()),
+      std::string_view(reinterpret_cast<const char*>(view->data()),
+                       view->size()),
       "yload");
   const auto complete = value.read(source, output);
   DOBA_EXPECT(!complete.has_error);

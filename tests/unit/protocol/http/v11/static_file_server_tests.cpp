@@ -30,12 +30,12 @@
 #include <fstream>
 #include <iomanip>
 #include <locale>
-#include <sstream>
-#include <utility>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 
 #include "common/date_server.h"
 #include "common/filesystem.h"
@@ -127,9 +127,16 @@ std::string file_status(response& value) {
   return std::string(serialized.head) + std::string(serialized.body);
 }
 
+// +===========================================================================+
+// | [>] captured_static_routes                                     ( struct ) |
+// +---------------------------------------------------------------------------+
 struct captured_static_routes {
-  using callback = void (static_file_server::*)(const request&, response&) const;
+  using callback = void (static_file_server::*)(const request&,
+                                                response&) const;
   callback get = nullptr;
+  // +=========================================================================+
+  // | [>] add                                                      ( public ) |
+  // +-------------------------------------------------------------------------+
   void add(std::string_view method, std::string_view, callback handler) {
     if (method == "GET") get = handler;
   }
@@ -390,6 +397,9 @@ DOBA_TEST("static file server evaluates representation conditions") {
   directory.write("file", "data");
   router<request, response> routes;
   routes.add_controller<static_file_server>("/", directory.path());
+  // +=========================================================================+
+  // | [>] condition_case                                           ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct condition_case {
     std::string_view fields;
     std::string_view status;
@@ -637,6 +647,9 @@ DOBA_TEST("static file cache rejects a directory link after warming") {
   fs::remove(link);
 }
 
+// +===========================================================================+
+// | [>] static file cache isolates roots and evicts within the  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "static file cache isolates roots and evicts within the resident budget") {
   file_directory a, b;
@@ -666,6 +679,9 @@ DOBA_TEST(
   DOBA_EXPECT(!cached->find(key_b));
 }
 
+// +===========================================================================+
+// | [>] static files implement validators dates and             ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "static files implement validators dates and precondition precedence") {
   file_directory directory;
@@ -681,6 +697,9 @@ DOBA_TEST(
       tag,
       "\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"");
   const auto date = std::string(original.get_header("Last-Modified").second);
+  // +=========================================================================+
+  // | [>] check                                                    ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct check {
     std::string headers;
     std::string_view status;
@@ -712,18 +731,21 @@ DOBA_TEST(
   }
 }
 
+// +===========================================================================+
+// | [>] static file helpers support HTTP dates and content      ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "static file helpers support HTTP dates and content hash boundaries") {
   using namespace martianlabs::doba::protocol::http::v11::detail;
-  for (const auto stamp : {"Sun, 06 Nov 1994 08:49:37 GMT",
-                            "Sunday, 06-Nov-94 08:49:37 GMT",
-                            "Sun Nov  6 08:49:37 1994"}) {
+  for (const auto stamp :
+       {"Sun, 06 Nov 1994 08:49:37 GMT", "Sunday, 06-Nov-94 08:49:37 GMT",
+        "Sun Nov  6 08:49:37 1994"}) {
     const auto parsed = static_file_time(stamp);
     DOBA_EXPECT(parsed.has_value());
     DOBA_EXPECT_EQUAL(*parsed, 784111777);
   }
-  for (const auto invalid : {"", "Sun, 31 Feb 1994 08:49:37 GMT",
-                              "Sun, 06 Nov 1994 25:49:37 GMT"}) {
+  for (const auto invalid :
+       {"", "Sun, 31 Feb 1994 08:49:37 GMT", "Sun, 06 Nov 1994 25:49:37 GMT"}) {
     DOBA_EXPECT(!static_file_time(invalid).has_value());
   }
   DOBA_EXPECT_EQUAL(date_server::format(784111777),
@@ -735,17 +757,23 @@ DOBA_TEST(
       static_file_etag(std::string(64, 'a')),
       "\"ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb\"");
   const std::pair<std::size_t, std::string_view> boundaries[] = {
-      {55, "\"9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318\""},
-      {56, "\"b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a\""},
-      {63, "\"7d3e74a05d7db15bce4ad9ec0658ea98e3f06eeecf16b4c6fff2da457ddc2f34\""},
-      {65, "\"635361c48bb9eab14198e76ea8ab7f1a41685d6ad62aa9146d301d4f17eb0ae0\""},
+      {55,
+       "\"9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318\""},
+      {56,
+       "\"b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a\""},
+      {63,
+       "\"7d3e74a05d7db15bce4ad9ec0658ea98e3f06eeecf16b4c6fff2da457ddc2f34\""},
+      {65,
+       "\"635361c48bb9eab14198e76ea8ab7f1a41685d6ad62aa9146d301d4f17eb0ae0\""},
   };
   for (const auto& [size, expected] : boundaries) {
     DOBA_EXPECT_EQUAL(static_file_etag(std::string(size, 'a')), expected);
   }
-
 }
 
+// +===========================================================================+
+// | [>] static file ranges work for cached and streamed         ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("static file ranges work for cached and streamed representations") {
   for (bool cache_enabled : {false, true}) {
     file_directory directory;
@@ -757,6 +785,9 @@ DOBA_TEST("static file ranges work for cached and streamed representations") {
         static_file_policies{
             .cache = cache_enabled ? std::make_shared<static_file_cache>()
                                    : nullptr});
+    // +=======================================================================+
+    // | [>] range_case                                             ( struct ) |
+    // +-----------------------------------------------------------------------+
     struct range_case {
       std::string_view range, status, body, content_range;
     };
@@ -813,6 +844,9 @@ DOBA_TEST("static file ranges work for cached and streamed representations") {
   }
 }
 
+// +===========================================================================+
+// | [>] static files negotiate compressed variants and enforce  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("static files negotiate compressed variants and enforce exclusions") {
   file_directory directory;
   directory.write("app.js", "identity");
@@ -827,6 +861,9 @@ DOBA_TEST("static files negotiate compressed variants and enforce exclusions") {
       static_file_policies{.cache = std::make_shared<static_file_cache>(),
                            .precompressed = true,
                            .excluded = {"private"}});
+  // +=========================================================================+
+  // | [>] variant_case                                             ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct variant_case {
     std::string_view accept, body, coding;
   };
@@ -868,6 +905,9 @@ DOBA_TEST("static files negotiate compressed variants and enforce exclusions") {
   }
 }
 
+// +===========================================================================+
+// | [>] static files offer optional index redirects SPA and     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "static files offer optional index redirects SPA and MIME overrides") {
   file_directory directory;
@@ -914,6 +954,9 @@ DOBA_TEST("static redirects escape paths and preserve encoded query values") {
                     "/files/a%20b/?q=one%20two&x=a%2Fb");
 }
 
+// +===========================================================================+
+// | [>] static file cache revalidates changes and large files   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "static file cache revalidates changes and large files preserve direct "
     "reading") {
@@ -1042,10 +1085,13 @@ DOBA_TEST("static cached dates never advertise a future last modified time") {
         std::chrono::month(static_cast<unsigned>(parsed.tm_mon + 1)),
         std::chrono::day(static_cast<unsigned>(parsed.tm_mday)));
     DOBA_EXPECT(day.ok());
-    const auto modified = std::chrono::duration_cast<std::chrono::seconds>(
-        (std::chrono::sys_days(day) + std::chrono::hours(parsed.tm_hour) +
-         std::chrono::minutes(parsed.tm_min) + std::chrono::seconds(parsed.tm_sec))
-            .time_since_epoch()).count();
+    const auto modified =
+        std::chrono::duration_cast<std::chrono::seconds>(
+            (std::chrono::sys_days(day) + std::chrono::hours(parsed.tm_hour) +
+             std::chrono::minutes(parsed.tm_min) +
+             std::chrono::seconds(parsed.tm_sec))
+                .time_since_epoch())
+            .count();
     const auto after = std::chrono::duration_cast<std::chrono::seconds>(
                            std::chrono::system_clock::now().time_since_epoch())
                            .count();
@@ -1053,6 +1099,9 @@ DOBA_TEST("static cached dates never advertise a future last modified time") {
   }
 }
 
+// +===========================================================================+
+// | [>] registered static callbacks reject a different mount    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("registered static callbacks reject a different mount prefix") {
   file_directory directory;
   directory.write("file.txt", "public contents");
@@ -1062,14 +1111,16 @@ DOBA_TEST("registered static callbacks reject a different mount prefix") {
   DOBA_EXPECT(callbacks.get != nullptr);
   for (const auto path : {"/assets/file.txt", "/public/file.txt"}) {
     // Both prefixes have the same length and the suffix exists. Skipping the
-    // prefix guard would expose the canary, rather than accidentally return 404.
-    const std::string wire = std::string("GET ") + path +
-                             " HTTP/1.1\r\nHost: local\r\n\r\n";
+    // prefix guard would expose the canary, rather than accidentally return
+    // 404.
+    const std::string wire =
+        std::string("GET ") + path + " HTTP/1.1\r\nHost: local\r\n\r\n";
     decoder<request, response> parser;
     std::string_view input(wire);
     auto parsed = parser.deserialize(input);
-    DOBA_EXPECT(parsed.code ==
-                martianlabs::doba::protocol::deserialization_status::kSucceeded);
+    DOBA_EXPECT(
+        parsed.code ==
+        martianlabs::doba::protocol::deserialization_status::kSucceeded);
     DOBA_EXPECT(parsed.request.has_value());
     response result;
     (files.*callbacks.get)(*parsed.request, result);
@@ -1088,6 +1139,9 @@ DOBA_TEST("registered static callbacks reject a different mount prefix") {
   }
 }
 
+// +===========================================================================+
+// | [>] missing SPA fallback returns 404 and recovers after     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("missing SPA fallback returns 404 and recovers after publication") {
   for (bool cached : {false, true}) {
     file_directory directory;
@@ -1106,9 +1160,11 @@ DOBA_TEST("missing SPA fallback returns 404 and recovers after publication") {
       }
       auto reply = file_request(routes, "GET", "/missing");
       auto wire = reply.serialize();
-      const auto expected = phase == 0 ? "initial" : phase == 1 ? "" : "recovered";
-      DOBA_EXPECT(wire.head.starts_with(phase == 1 ? "HTTP/1.1 404 Not Found\r\n"
-                                                   : "HTTP/1.1 200 OK\r\n"));
+      const auto expected = phase == 0   ? "initial"
+                            : phase == 1 ? ""
+                                         : "recovered";
+      DOBA_EXPECT(wire.head.starts_with(
+          phase == 1 ? "HTTP/1.1 404 Not Found\r\n" : "HTTP/1.1 200 OK\r\n"));
       std::string body(wire.body);
       if (wire.source) {
         wire.source->read_all(body);

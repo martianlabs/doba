@@ -66,10 +66,9 @@ DOBA_TEST("check rejects invalid values") {
     // Inside a list, a whitespace-only slot is an allowed empty element.
     if (source == " ") continue;
 
-    for (const auto& list : {
-             std::string(source) + ", en, en",
-             "en, " + std::string(source) + ", en",
-             "en, en, " + std::string(source)}) {
+    for (const auto& list : {std::string(source) + ", en, en",
+                             "en, " + std::string(source) + ", en",
+                             "en, en, " + std::string(source)}) {
       martianlabs::doba::tests::unit::test_helper::set_context(list);
       DOBA_EXPECT(!content_language::check(list));
     }

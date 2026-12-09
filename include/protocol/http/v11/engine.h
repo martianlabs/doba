@@ -162,6 +162,9 @@ class engine {
       return false;
   }();
 
+  // +=========================================================================+
+  // | [>] execute_async_terminal                                  ( private ) |
+  // +-------------------------------------------------------------------------+
   common::task<void> execute_async_terminal(
       const RQty& request, RSty& response,
       router_match_result<RQty, RSty> match,
@@ -177,6 +180,9 @@ class engine {
     }
     return completed_terminal();
   }
+  // +=========================================================================+
+  // | [>] completed_terminal                                      ( private ) |
+  // +-------------------------------------------------------------------------+
   static common::task<void> completed_terminal() { co_return; }
   // +=========================================================================+
   // | [>] process_input                                           ( private ) |

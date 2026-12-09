@@ -37,6 +37,9 @@ namespace auth = martianlabs::doba::protocol::http::auth;
 using martianlabs::doba::protocol::http::target;
 using martianlabs::doba::protocol::http::v11::request;
 
+// +===========================================================================+
+// | [>] credentials                                              ( function ) |
+// +---------------------------------------------------------------------------+
 request credentials(
     std::vector<std::pair<std::string_view, std::string_view>> headers) {
   return request::from("GET", "/", target::kOriginForm, std::move(headers), {},
@@ -126,7 +129,8 @@ DOBA_TEST("Bearer rejects malformed token without calling validator") {
   const std::string_view alphabet =
       "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~+/";
   for (unsigned int value = 0; value < 256; value++) {
-    const std::string token = "a" + std::string(1, static_cast<char>(value)) + "b";
+    const std::string token =
+        "a" + std::string(1, static_cast<char>(value)) + "b";
     const std::string header = "Bearer " + token;
     int observed = 0;
     std::string seen;
@@ -137,15 +141,16 @@ DOBA_TEST("Bearer rejects malformed token without calling validator") {
     });
     auto req = credentials({{"Authorization", header}});
     const auto result = candidate.authenticate(req);
-    const bool allowed = alphabet.find(static_cast<char>(value)) !=
-                         std::string_view::npos;
+    const bool allowed =
+        alphabet.find(static_cast<char>(value)) != std::string_view::npos;
     DOBA_EXPECT_EQUAL(observed, allowed ? 1 : 0);
     if (allowed) {
       DOBA_EXPECT(result.status == auth::authentication_status::kAccepted);
       DOBA_EXPECT(result.challenge.empty());
       DOBA_EXPECT_EQUAL(seen, token);
     } else {
-      DOBA_EXPECT(result.status == auth::authentication_status::kInvalidRequest);
+      DOBA_EXPECT(result.status ==
+                  auth::authentication_status::kInvalidRequest);
       DOBA_EXPECT_EQUAL(result.challenge,
                         "Bearer realm=\"demo\", error=\"invalid_request\"");
     }

@@ -32,8 +32,8 @@
 #include <string>
 #include <utility>
 
-#include "processing_session.h"
 #include "../../helpers/tool_response.h"
+#include "processing_session.h"
 #include "protocol/http/v11/engine.h"
 #include "protocol/http/v11/request.h"
 #include "protocol/http/v11/response.h"
@@ -297,8 +297,14 @@ void concurrent_http(tr::tls_policies settings, int version) {
     wire += session.read();
   }
   require(!session.closed(), "mixed TLS engine closed unexpectedly");
+  // +=========================================================================+
+  // | [>] wire_stream                                              ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct wire_stream {
     std::string_view remaining;
+    // +=======================================================================+
+    // | [>] receive                                                ( public ) |
+    // +-----------------------------------------------------------------------+
     std::string receive(std::size_t size) {
       const auto part = remaining.substr(0, size);
       remaining.remove_prefix(part.size());
@@ -313,6 +319,9 @@ void concurrent_http(tr::tls_policies settings, int version) {
   require(stream.remaining.empty(), "mixed TLS has trailing response bytes");
   require(same(session.progress(), {}), "mixed TLS did not reach quiescence");
 }
+// +===========================================================================+
+// | [>] ciphertext_boundaries                                    ( function ) |
+// +---------------------------------------------------------------------------+
 void ciphertext_boundaries(tr::tls_policies settings, int version) {
   const std::string payload(4096, 'b');
   auto factory = [&] {

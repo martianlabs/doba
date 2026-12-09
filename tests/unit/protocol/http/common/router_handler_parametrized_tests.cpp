@@ -88,8 +88,8 @@ DOBA_TEST("invoke passes parsed values to the callback") {
                                        bool, double, std::string>(
           "/items/:id/:enabled/:score/:name",
           [&](const router_empty_request& req, router_value_response& res,
-                     std::uint64_t id, bool enabled, double score,
-                     const std::string& name) {
+              std::uint64_t id, bool enabled, double score,
+              const std::string& name) {
             calls++;
             seen_request = &req;
             seen_response = &res;
@@ -147,28 +147,27 @@ DOBA_TEST("invoke rejects paths with invalid parameters") {
 // | [>] accepts every boolean spelling                          ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("route conversion accepts every boolean spelling") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view input;
     bool expected;
   };
   const test_case cases[] = {
-      {"false", false}, {"False", false}, {"fAlse", false},
-      {"FAlse", false}, {"faLse", false}, {"FaLse", false},
-      {"fALse", false}, {"FALse", false}, {"falSe", false},
-      {"FalSe", false}, {"fAlSe", false}, {"FAlSe", false},
-      {"faLSe", false}, {"FaLSe", false}, {"fALSe", false},
-      {"FALSe", false}, {"falsE", false}, {"FalsE", false},
-      {"fAlsE", false}, {"FAlsE", false}, {"faLsE", false},
-      {"FaLsE", false}, {"fALsE", false}, {"FALsE", false},
-      {"falSE", false}, {"FalSE", false}, {"fAlSE", false},
-      {"FAlSE", false}, {"faLSE", false}, {"FaLSE", false},
-      {"fALSE", false}, {"FALSE", false}, {"true", true},
-      {"True", true}, {"tRue", true}, {"TRue", true},
-      {"trUe", true}, {"TrUe", true}, {"tRUe", true},
-      {"TRUe", true}, {"truE", true}, {"TruE", true},
-      {"tRuE", true}, {"TRuE", true}, {"trUE", true},
-      {"TrUE", true}, {"tRUE", true}, {"TRUE", true},
-      {"0", false}, {"1", true},
+      {"false", false}, {"False", false}, {"fAlse", false}, {"FAlse", false},
+      {"faLse", false}, {"FaLse", false}, {"fALse", false}, {"FALse", false},
+      {"falSe", false}, {"FalSe", false}, {"fAlSe", false}, {"FAlSe", false},
+      {"faLSe", false}, {"FaLSe", false}, {"fALSe", false}, {"FALSe", false},
+      {"falsE", false}, {"FalsE", false}, {"fAlsE", false}, {"FAlsE", false},
+      {"faLsE", false}, {"FaLsE", false}, {"fALsE", false}, {"FALsE", false},
+      {"falSE", false}, {"FalSE", false}, {"fAlSE", false}, {"FAlSE", false},
+      {"faLSE", false}, {"FaLSE", false}, {"fALSE", false}, {"FALSE", false},
+      {"true", true},   {"True", true},   {"tRue", true},   {"TRue", true},
+      {"trUe", true},   {"TrUe", true},   {"tRUe", true},   {"TRUe", true},
+      {"truE", true},   {"TruE", true},   {"tRuE", true},   {"TRuE", true},
+      {"trUE", true},   {"TrUE", true},   {"tRUE", true},   {"TRUE", true},
+      {"0", false},     {"1", true},
   };
   for (const auto& test : cases) {
     const std::string path = "/value/" + std::string(test.input);
@@ -197,6 +196,9 @@ DOBA_TEST("route conversion accepts every boolean spelling") {
 // | [>] accepts signed integer boundaries                       ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("route conversion accepts signed integer boundaries") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view input;
     std::int64_t expected;
@@ -234,6 +236,9 @@ DOBA_TEST("route conversion accepts signed integer boundaries") {
 // | [>] accepts unsigned integer boundaries                     ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("route conversion accepts unsigned integer boundaries") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view input;
     std::uint64_t expected;
@@ -441,6 +446,9 @@ DOBA_TEST("route conversion rejects negative unsigned values") {
 // | [>] accepts finite floating point values                    ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("route conversion accepts finite floating point values") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view input;
     double expected;
@@ -520,6 +528,9 @@ DOBA_TEST("narrow integer conversions enforce each type boundary") {
   const auto check = []<typename T>() {
     const long long minimum = std::numeric_limits<T>::min();
     const long long maximum = std::numeric_limits<T>::max();
+    // +=======================================================================+
+    // | [>] test_case                                              ( struct ) |
+    // +-----------------------------------------------------------------------+
     struct test_case {
       long long input;
       bool valid;

@@ -26,8 +26,8 @@
 #include <chrono>
 #include <string_view>
 #include <thread>
-#include <vector>
 #include <utility>
+#include <vector>
 
 #include "native_peer.h"
 #include "tcpip_client.h"
@@ -78,14 +78,17 @@ DOBA_TEST("client preserves the deadline after a partial receive") {
   DOBA_EXPECT(client.connect(peer.port()));
   DOBA_EXPECT(peer.accept());
   std::atomic<bool> sent = false;
-  std::vector<std::pair<std::chrono::steady_clock::time_point, std::size_t>> reads;
+  std::vector<std::pair<std::chrono::steady_clock::time_point, std::size_t>>
+      reads;
   const auto started = std::chrono::steady_clock::now();
   std::jthread producer([&]() {
     std::this_thread::sleep_for(std::chrono::milliseconds(400));
     sent = peer.send("a");
   });
-  auto result = client.receive(2, std::chrono::milliseconds(600),
-      [&](std::size_t count) { reads.emplace_back(std::chrono::steady_clock::now(), count); });
+  auto result =
+      client.receive(2, std::chrono::milliseconds(600), [&](std::size_t count) {
+        reads.emplace_back(std::chrono::steady_clock::now(), count);
+      });
   const auto elapsed = std::chrono::steady_clock::now() - started;
   producer.join();
   DOBA_EXPECT(sent.load());
@@ -118,7 +121,8 @@ DOBA_TEST("client bounds receive until close despite progress") {
   });
   std::vector<std::chrono::steady_clock::time_point> reads;
   const auto started = std::chrono::steady_clock::now();
-  auto result = client.receive_until_close(100, std::chrono::milliseconds(250),
+  auto result = client.receive_until_close(
+      100, std::chrono::milliseconds(250),
       [&](std::size_t) { reads.push_back(std::chrono::steady_clock::now()); });
   const auto elapsed = std::chrono::steady_clock::now() - started;
   producer.request_stop();

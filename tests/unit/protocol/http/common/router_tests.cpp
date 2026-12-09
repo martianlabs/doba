@@ -108,6 +108,9 @@ static_assert(martianlabs::doba::protocol::http::v11::contracts::router<
 
 }  // namespace
 
+// +===========================================================================+
+// | [>] router selects asynchronous route forms                 ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("router selects asynchronous route forms") {
   router<request, router_value_response> value;
   value.add("GET", "/items/*",
@@ -153,6 +156,9 @@ DOBA_TEST("router selects asynchronous route forms") {
   DOBA_EXPECT_EQUAL(res.value, "wildcard");
 }
 
+// +===========================================================================+
+// | [>] asynchronous route parameters survive suspension        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("asynchronous route parameters survive suspension") {
   router<request, router_value_response> value;
   value.add("GET", "/items/:name",
@@ -178,6 +184,9 @@ DOBA_TEST("asynchronous route parameters survive suspension") {
   DOBA_EXPECT_EQUAL(res.value, "example");
 }
 
+// +===========================================================================+
+// | [>] router preserves precedence across execution models     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("router preserves precedence across execution models") {
   router<request, router_value_response> value;
   value.add("GET", "/items/*", [](const request&, router_value_response& res) {
@@ -507,9 +516,9 @@ DOBA_TEST("match preserves first handler") {
   value.add("GET", "/resource", [](const request&, router_value_response& res) {
     res.value = "second";
   });
-  value.add("POST", "/resource", [](const request&, router_value_response& res) {
-    res.value = "post";
-  });
+  value.add(
+      "POST", "/resource",
+      [](const request&, router_value_response& res) { res.value = "post"; });
   auto get = value.match("GET", "/resource");
   auto post = value.match("POST", "/resource");
   request req;
@@ -830,6 +839,9 @@ DOBA_TEST("controllers share one instance per registration") {
   DOBA_EXPECT_EQUAL(alive, 0);
 }
 
+// +===========================================================================+
+// | [>] controller registers an asynchronous parametrized route ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("controller registers an asynchronous parametrized route") {
   router<request, router_value_response> value;
   value.add_controller<async_controller>();
@@ -910,6 +922,9 @@ DOBA_TEST("controller registration rolls back every route category") {
   }
 }
 
+// +===========================================================================+
+// | [>] router associates authentication with selected route    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("router associates authentication with selected route only") {
   namespace auth = martianlabs::doba::protocol::http::auth;
   router<request, router_value_response> routes;
@@ -929,7 +944,9 @@ DOBA_TEST("router associates authentication with selected route only") {
              [](const request&, router_value_response&) {});
   routes.add(
       "GET", "/items/:id",
-      [](const request&, router_value_response&, int) -> task<void> { co_return; },
+      [](const request&, router_value_response&, int) -> task<void> {
+        co_return;
+      },
       [&](const request& supplied) -> auth::authentication_result {
         parameter_checks++;
         seen = &supplied;
@@ -959,13 +976,15 @@ DOBA_TEST("router associates authentication with selected route only") {
   DOBA_EXPECT(missing.authenticate == nullptr);
   DOBA_EXPECT_EQUAL(wildcard_checks + parameter_checks + static_checks, 0);
   const auto wildcard_result = (*wildcard.authenticate)(req);
-  DOBA_EXPECT(wildcard_result.status == auth::authentication_status::kUnauthenticated);
+  DOBA_EXPECT(wildcard_result.status ==
+              auth::authentication_status::kUnauthenticated);
   DOBA_EXPECT_EQUAL(wildcard_result.challenge, "Custom");
   DOBA_EXPECT(seen == &req);
   DOBA_EXPECT_EQUAL(wildcard_checks, 1);
   DOBA_EXPECT_EQUAL(parameter_checks + static_checks, 0);
   const auto parameter_result = (*parameter.authenticate)(req);
-  DOBA_EXPECT(parameter_result.status == auth::authentication_status::kForbidden);
+  DOBA_EXPECT(parameter_result.status ==
+              auth::authentication_status::kForbidden);
   DOBA_EXPECT_EQUAL(parameter_result.challenge, "Typed");
   DOBA_EXPECT(seen == &req);
   DOBA_EXPECT_EQUAL(parameter_checks, 1);

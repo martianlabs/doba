@@ -27,20 +27,20 @@
 #include <chrono>
 #include <coroutine>
 #include <cstddef>
-#include <memory>
 #include <initializer_list>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
 
+#include "../../../../helpers/tool_response.h"
 #include "common/task.h"
 #include "protocol/http/v11/engine.h"
 #include "protocol/http/v11/request.h"
 #include "protocol/http/v11/response.h"
 #include "test_helper.h"
-#include "../../../../helpers/tool_response.h"
 
 namespace {
 // /////////////////////////////////////////////////////////////////////////////
@@ -114,7 +114,8 @@ struct connection {
   // +-------------------------------------------------------------------------+
   void drain_sources() {
     for (unsigned turns = 0; needs.turn_after_output_drained; ++turns) {
-      if (turns == 128) throw std::runtime_error("Output drain did not converge");
+      if (turns == 128)
+        throw std::runtime_error("Output drain did not converge");
       needs = value.on_processing_turn(true);
     }
   }
@@ -125,9 +126,14 @@ struct connection {
   int closes{0};
 };
 
-
+// +===========================================================================+
+// | [>] wire_stream                                                ( struct ) |
+// +---------------------------------------------------------------------------+
 struct wire_stream {
   std::string_view remaining;
+  // +=========================================================================+
+  // | [>] receive                                                  ( public ) |
+  // +-------------------------------------------------------------------------+
   std::string receive(std::size_t count) {
     const auto piece = remaining.substr(0, count);
     remaining.remove_prefix(piece.size());
@@ -135,6 +141,9 @@ struct wire_stream {
   }
 };
 // Parse independently of doba's serializer and consume the complete pipeline.
+// +===========================================================================+
+// | [>] expect_responses                                         ( function ) |
+// +---------------------------------------------------------------------------+
 void expect_responses(
     std::string_view wire,
     std::initializer_list<std::pair<int, std::string_view>> expected) {
@@ -148,12 +157,18 @@ void expect_responses(
   martianlabs::doba::tests::tools::require(
       stream.remaining.empty(), "Unexpected trailing engine response bytes");
 }
+// +===========================================================================+
+// | [>] expect_head                                              ( function ) |
+// +---------------------------------------------------------------------------+
 void expect_head(std::string_view wire, int status, std::size_t length) {
   // Supply hypothetical bytes only to let the independent CL parser inspect
   // the head. Any actual HEAD payload or second response remains trailing.
   const std::string hypothetical(length, 'h');
   expect_responses(std::string(wire) + hypothetical, {{status, hypothetical}});
 }
+// +===========================================================================+
+// | [>] binary_payload                                           ( function ) |
+// +---------------------------------------------------------------------------+
 std::string binary_payload(std::size_t size) {
   std::string result(size, '\0');
   for (std::size_t i = 0; i < size; ++i)
@@ -163,6 +178,9 @@ std::string binary_payload(std::size_t size) {
 
 }  // namespace
 
+// +===========================================================================+
+// | [>] engine orders asynchronous and synchronous responses    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine orders asynchronous and synchronous responses") {
   router<request, response> routes;
   routes.add(
@@ -192,9 +210,11 @@ DOBA_TEST("engine orders asynchronous and synchronous responses") {
   DOBA_EXPECT(current.wire.substr(second).ends_with("\r\n\r\nfast"));
 
   expect_responses(current.wire, {{200, "data"}, {200, "fast"}});
-
 }
 
+// +===========================================================================+
+// | [>] engine retains a borrowed request body across           ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine retains a borrowed request body across suspension") {
   router<request, response> routes;
   routes.add("POST", "/slow",
@@ -220,9 +240,11 @@ DOBA_TEST("engine retains a borrowed request body across suspension") {
   DOBA_EXPECT(current.wire.substr(second).ends_with("\r\n\r\nfast"));
 
   expect_responses(current.wire, {{200, "data"}, {200, "fast"}});
-
 }
 
+// +===========================================================================+
+// | [>] engine returns to synchronous delivery after            ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine returns to synchronous delivery after asynchronous work") {
   router<request, response> routes;
   routes.add("GET", "/slow", [](const request&, response& res) -> task<void> {
@@ -256,11 +278,18 @@ DOBA_TEST("engine returns to synchronous delivery after asynchronous work") {
   DOBA_EXPECT_EQUAL(current.blocks.size(), 6);
   DOBA_EXPECT_EQUAL(current.closes, 0);
 
-  expect_responses(current.wire, {{200, "fast"}, {200, "slow"}, {200, "fast"}, {200, "fast"}, {200, "slow"}, {200, "fast"}});
+  expect_responses(current.wire, {{200, "fast"},
+                                  {200, "slow"},
+                                  {200, "fast"},
+                                  {200, "fast"},
+                                  {200, "slow"},
+                                  {200, "fast"}});
   expect_responses(independent.wire, {{200, "fast"}});
-
 }
 
+// +===========================================================================+
+// | [>] engine resumes synchronous delivery in a coalesced      ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine resumes synchronous delivery in a coalesced batch") {
   router<request, response> routes;
   routes.add("GET", "/instant",
@@ -286,10 +315,13 @@ DOBA_TEST("engine resumes synchronous delivery in a coalesced batch") {
       current.wire.substr(second, third - second).ends_with("\r\n\r\nfast"));
   DOBA_EXPECT(current.wire.substr(third).ends_with("\r\n\r\nfast"));
 
-  expect_responses(current.wire, {{200, "instant"}, {200, "fast"}, {200, "fast"}});
-
+  expect_responses(current.wire,
+                   {{200, "instant"}, {200, "fast"}, {200, "fast"}});
 }
 
+// +===========================================================================+
+// | [>] engine alternates execution models in one batch         ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine alternates execution models in one batch") {
   router<request, response> routes;
   routes.add("GET", "/instant",
@@ -319,10 +351,14 @@ DOBA_TEST("engine alternates execution models in one batch") {
       current.wire.substr(third, fourth - third).ends_with("\r\n\r\ninstant"));
   DOBA_EXPECT(current.wire.substr(fourth).ends_with("\r\n\r\nfast"));
 
-  expect_responses(current.wire, {{200, "instant"}, {200, "fast"}, {200, "instant"}, {200, "fast"}});
-
+  expect_responses(
+      current.wire,
+      {{200, "instant"}, {200, "fast"}, {200, "instant"}, {200, "fast"}});
 }
 
+// +===========================================================================+
+// | [>] engine drains queued responses after current completion ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine drains queued responses after current completion") {
   router<request, response> routes;
   const std::string large = binary_payload(16385);
@@ -364,9 +400,11 @@ DOBA_TEST("engine drains queued responses after current completion") {
   DOBA_EXPECT_EQUAL(sources, 1);
 
   expect_responses(current.wire, {{200, "first"}, {200, large}, {200, "last"}});
-
 }
 
+// +===========================================================================+
+// | [>] engine stops dispatch after a queued asynchronous error ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine stops dispatch after a queued asynchronous error") {
   router<request, response> routes;
   int later_calls = 0;
@@ -392,13 +430,16 @@ DOBA_TEST("engine stops dispatch after a queued asynchronous error") {
   DOBA_EXPECT_EQUAL(current.closes, 1);
   DOBA_EXPECT(current.wire.find("later") == std::string::npos);
 
-  expect_responses(current.wire, {{200, "slow"}, {500, "Internal Server Error"}});
+  expect_responses(current.wire,
+                   {{200, "slow"}, {500, "Internal Server Error"}});
   current.turn();
   DOBA_EXPECT_EQUAL(later_calls, 0);
   DOBA_EXPECT_EQUAL(current.closes, 1);
-
 }
 
+// +===========================================================================+
+// | [>] engine uses configured response head and inline         ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine uses configured response head and inline capacities") {
   router<request, response> routes;
   routes.add("GET", "/sync",
@@ -433,7 +474,6 @@ DOBA_TEST("engine uses configured response head and inline capacities") {
 
   expect_responses(wire, {{200, "ab"}, {200, "cd"}});
 
-
   for (const bool asynchronous : {false, true}) {
     router<request, response> oversized;
     auto fill = [](response& res) {
@@ -441,21 +481,25 @@ DOBA_TEST("engine uses configured response head and inline capacities") {
       res.set_header("X-Oversized", std::string(256, 'x'));
     };
     if (asynchronous) {
-      oversized.add("GET", "/", [fill](const request&, response& res) -> task<> {
-        fill(res);
-        co_return;
-      });
+      oversized.add("GET", "/",
+                    [fill](const request&, response& res) -> task<> {
+                      fill(res);
+                      co_return;
+                    });
     } else {
-      oversized.add("GET", "/", [fill](const request&, response& res) { fill(res); });
+      oversized.add("GET", "/",
+                    [fill](const request&, response& res) { fill(res); });
     }
     connection rejected(oversized, configuration);
     rejected.receive("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
     expect_responses(rejected.wire, {{500, "Internal Server Error"}});
     DOBA_EXPECT_EQUAL(rejected.closes, 1);
   }
-
 }
 
+// +===========================================================================+
+// | [>] engine stops dispatch after a queued close response     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine stops dispatch after a queued close response") {
   router<request, response> routes;
   int later_calls = 0;
@@ -485,9 +529,11 @@ DOBA_TEST("engine stops dispatch after a queued close response") {
   current.turn();
   DOBA_EXPECT_EQUAL(later_calls, 0);
   DOBA_EXPECT_EQUAL(current.closes, 1);
-
 }
 
+// +===========================================================================+
+// | [>] engine keeps an asynchronous response written before    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine keeps an asynchronous response written before suspension") {
   router<request, response> routes;
   routes.add("GET", "/slow", [](const request&, response& res) -> task<void> {
@@ -508,9 +554,11 @@ DOBA_TEST("engine keeps an asynchronous response written before suspension") {
   DOBA_EXPECT(current.wire.substr(next).ends_with("\r\n\r\nlater"));
 
   expect_responses(current.wire, {{200, "before"}, {200, "later"}});
-
 }
 
+// +===========================================================================+
+// | [>] engine closes after an asynchronous handler error       ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine closes after an asynchronous handler error") {
   router<request, response> routes;
   routes.add("GET", "/fail", [](const request&, response&) -> task<void> {
@@ -533,9 +581,11 @@ DOBA_TEST("engine closes after an asynchronous handler error") {
   DOBA_EXPECT_EQUAL(current.closes, 1);
 
   expect_responses(current.wire, {{500, "Internal Server Error"}});
-
 }
 
+// +===========================================================================+
+// | [>] engine orders 100 Continue after an asynchronous        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine orders 100 Continue after an asynchronous response") {
   router<request, response> routes;
   routes.add("GET", "/slow", [](const request&, response& res) -> task<void> {
@@ -555,12 +605,17 @@ DOBA_TEST("engine orders 100 Continue after an asynchronous response") {
   const auto interim = current.wire.find("HTTP/1.1 100 Continue");
   DOBA_EXPECT(interim != std::string::npos);
   DOBA_EXPECT(current.wire.substr(0, interim).ends_with("\r\n\r\nslow"));
-  expect_responses(std::string_view(current.wire).substr(0, interim), {{200, "slow"}});
+  expect_responses(std::string_view(current.wire).substr(0, interim),
+                   {{200, "slow"}});
   const auto final_offset = current.wire.size();
   DOBA_EXPECT_EQUAL(current.receive("data"), 4U);
-  expect_responses(std::string_view(current.wire).substr(final_offset), {{200, "done"}});
+  expect_responses(std::string_view(current.wire).substr(final_offset),
+                   {{200, "done"}});
 }
 
+// +===========================================================================+
+// | [>] engine preserves HEAD and 405 for asynchronous routes   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine preserves HEAD and 405 for asynchronous routes") {
   router<request, response> routes;
   routes.add("HEAD", "/only", [](const request&, response& res) -> task<void> {
@@ -581,6 +636,9 @@ DOBA_TEST("engine preserves HEAD and 405 for asynchronous routes") {
   expect_responses(method.wire, {{405, ""}});
 }
 
+// +===========================================================================+
+// | [>] engine honors close on an asynchronous request          ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine honors close on an asynchronous request") {
   router<request, response> routes;
   int later_calls = 0;
@@ -606,9 +664,11 @@ DOBA_TEST("engine honors close on an asynchronous request") {
   current.turn();
   DOBA_EXPECT_EQUAL(later_calls, 0);
   DOBA_EXPECT_EQUAL(current.closes, 1);
-
 }
 
+// +===========================================================================+
+// | [>] engine transfers an asynchronous response source        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine transfers an asynchronous response source") {
   router<request, response> routes;
   const std::string body = binary_payload(131073);
@@ -621,12 +681,12 @@ DOBA_TEST("engine transfers an asynchronous response source") {
   std::string prefix;
   int deliveries = 0;
   engine<request, response> value({}, routes);
-  value.set_on_send(
-      [&](std::string_view head, std::string_view body, std::unique_ptr<reader> pending) {
-        ++deliveries;
-        prefix.append(head).append(body);
-        source = std::move(pending);
-      });
+  value.set_on_send([&](std::string_view head, std::string_view body,
+                        std::unique_ptr<reader> pending) {
+    ++deliveries;
+    prefix.append(head).append(body);
+    source = std::move(pending);
+  });
   value.set_on_close([]() {});
   const std::string bytes = "GET /large HTTP/1.1\r\nHost: localhost\r\n\r\n";
   value.on_bytes_received(bytes);
@@ -726,7 +786,9 @@ DOBA_TEST("engine returns routing and handler errors") {
     const std::string bytes = line + " HTTP/1.1\r\nHost: localhost:443\r\n\r\n";
     DOBA_EXPECT_EQUAL(current.receive(bytes), bytes.size());
     DOBA_EXPECT(current.wire.starts_with("HTTP/1.1 " + status + " "));
-    expect_responses(current.wire, {{std::stoi(status), status == "500" ? "Internal Server Error" : ""}});
+    expect_responses(
+        current.wire,
+        {{std::stoi(status), status == "500" ? "Internal Server Error" : ""}});
     if (status == "405") {
       DOBA_EXPECT(current.wire.find("Allow: GET\r\n") != std::string::npos);
     }
@@ -750,7 +812,6 @@ DOBA_TEST("engine rejects a handler 100 without a final response") {
   DOBA_EXPECT_EQUAL(current.closes, 1);
 
   expect_responses(current.wire, {{500, "Internal Server Error"}});
-
 }
 
 // +===========================================================================+
@@ -767,7 +828,6 @@ DOBA_TEST("engine rejects handlers without a status") {
   DOBA_EXPECT_EQUAL(current.closes, 1);
 
   expect_responses(current.wire, {{500, "Internal Server Error"}});
-
 }
 
 // +===========================================================================+
@@ -792,7 +852,6 @@ DOBA_TEST("engine processes coalesced requests in order") {
   DOBA_EXPECT_EQUAL(current.closes, 0);
 
   expect_responses(current.wire, {{200, "1"}, {200, "2"}});
-
 }
 
 // +===========================================================================+
@@ -867,8 +926,8 @@ DOBA_TEST("engine requests close without waiting") {
   DOBA_EXPECT_EQUAL(calls, 2);
   DOBA_EXPECT_EQUAL(current.closes, 1);
 
-  expect_responses(current.wire, {{200, std::string(17000, 'c')}, {200, std::string(17000, 'c')}});
-
+  expect_responses(current.wire, {{200, std::string(17000, 'c')},
+                                  {200, std::string(17000, 'c')}});
 }
 
 // +===========================================================================+
@@ -893,7 +952,6 @@ DOBA_TEST("engine honors response close") {
   current.turn();
   DOBA_EXPECT_EQUAL(current.closes, 1);
   DOBA_EXPECT_EQUAL(current.blocks.size(), 1U);
-
 }
 
 // +===========================================================================+
@@ -923,8 +981,8 @@ DOBA_TEST("engine rejects invalid and policy limited requests") {
   DOBA_EXPECT_EQUAL(calls, 1);
 
   expect_responses(invalid.wire, {{400, "Invalid request content!"}});
-  expect_responses(limited.wire, {{200, "ok"}, {413, "Invalid request content!"}});
-
+  expect_responses(limited.wire,
+                   {{200, "ok"}, {413, "Invalid request content!"}});
 }
 
 // +===========================================================================+
@@ -1232,7 +1290,6 @@ DOBA_TEST("engine ignores trailer fields for later requests") {
   DOBA_EXPECT_EQUAL(current.closes, 0);
 
   expect_responses(current.wire, {{200, "post"}, {200, "admin"}});
-
 }
 
 // +===========================================================================+
@@ -1258,8 +1315,8 @@ DOBA_TEST("engine rejects an invalid coalesced successor") {
   DOBA_EXPECT(current.wire.find("first") != std::string::npos);
   DOBA_EXPECT_EQUAL(current.closes, 1);
 
-  expect_responses(current.wire, {{200, "first"}, {400, "Invalid request content!"}});
-
+  expect_responses(current.wire,
+                   {{200, "first"}, {400, "Invalid request content!"}});
 }
 
 // +===========================================================================+
@@ -1305,7 +1362,6 @@ DOBA_TEST("engine response close stops immediate dispatch") {
   DOBA_EXPECT_EQUAL(current.closes, 1);
 
   expect_responses(current.wire, {{200, "last"}});
-
 }
 
 // +===========================================================================+
@@ -1337,6 +1393,9 @@ DOBA_TEST("engine matches only complete close options") {
   }
 }
 
+// +===========================================================================+
+// | [>] engine authenticates all route forms before invoking    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine authenticates all route forms before invoking handlers") {
   namespace auth = martianlabs::doba::protocol::http::auth;
   for (const bool asynchronous : {false, true}) {
@@ -1412,7 +1471,8 @@ DOBA_TEST("engine authenticates all route forms before invoking handlers") {
                         " HTTP/1.1\r\nHost: localhost\r\n\r\n");
         DOBA_EXPECT(current.wire.starts_with(accepted ? "HTTP/1.1 200 "
                                                       : "HTTP/1.1 401 "));
-        expect_responses(current.wire, {{accepted ? 200 : 401, accepted ? "ok" : ""}});
+        expect_responses(current.wire,
+                         {{accepted ? 200 : 401, accepted ? "ok" : ""}});
         if (!accepted) {
           DOBA_EXPECT(
               current.wire.find("WWW-Authenticate: Custom realm=\"demo\"") !=
@@ -1430,6 +1490,9 @@ DOBA_TEST("engine authenticates all route forms before invoking handlers") {
   }
 }
 
+// +===========================================================================+
+// | [>] engine orders authentication rejection after suspended  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine orders authentication rejection after suspended response") {
   namespace auth = martianlabs::doba::protocol::http::auth;
   router<request, response> routes;
@@ -1458,9 +1521,11 @@ DOBA_TEST("engine orders authentication rejection after suspended response") {
   DOBA_EXPECT_EQUAL(calls, 0);
 
   expect_responses(current.wire, {{200, "slow"}, {401, ""}});
-
 }
 
+// +===========================================================================+
+// | [>] engine handles provider exceptions and invalid          ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine handles provider exceptions and invalid challenges") {
   namespace auth = martianlabs::doba::protocol::http::auth;
   for (const bool asynchronous : {false, true}) {
@@ -1492,6 +1557,9 @@ DOBA_TEST("engine handles provider exceptions and invalid challenges") {
   }
 }
 
+// +===========================================================================+
+// | [>] engine maps custom rejection statuses and preserves     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("engine maps custom rejection statuses and preserves HEAD") {
   namespace auth = martianlabs::doba::protocol::http::auth;
   for (const auto status : {auth::authentication_status::kInvalidRequest,
@@ -1508,10 +1576,15 @@ DOBA_TEST("engine maps custom rejection statuses and preserves HEAD") {
         status == auth::authentication_status::kInvalidRequest
             ? "HTTP/1.1 400 "
             : "HTTP/1.1 403 "));
-    expect_head(current.wire, status == auth::authentication_status::kInvalidRequest ? 400 : 403, 0);
+    expect_head(
+        current.wire,
+        status == auth::authentication_status::kInvalidRequest ? 400 : 403, 0);
   }
 }
 
+// +===========================================================================+
+// | [>] async handlers retain saved field and body views        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "async handlers retain saved field and body views across decoder reuse") {
   for (const bool pipeline : {false, true}) {
@@ -1539,9 +1612,10 @@ DOBA_TEST(
     });
     connection current(routes);
     const std::string next = "GET /next HTTP/1.1\r\nHost: replacement\r\n\r\n";
-    std::string original_rx = std::string("POST /wait HTTP/1.1\r\nHost: "
-                                "original\r\nContent-Length: 3\r\n\r\nabc") +
-                    (pipeline ? next : "");
+    std::string original_rx = std::string(
+                                  "POST /wait HTTP/1.1\r\nHost: "
+                                  "original\r\nContent-Length: 3\r\n\r\nabc") +
+                              (pipeline ? next : "");
     current.receive(original_rx);
     original_rx.assign(original_rx.size(), 'z');
     DOBA_EXPECT(current.needs.turn_requested);
@@ -1556,6 +1630,9 @@ DOBA_TEST(
   }
 }
 
+// +===========================================================================+
+// | [>] async handlers own bytes before their first invocation  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("async handlers own bytes before their first invocation") {
   router<request, response> routes;
   const std::string input = "GET /now HTTP/1.1\r\nHost: a\r\n\r\n";
@@ -1574,9 +1651,11 @@ DOBA_TEST("async handlers own bytes before their first invocation") {
   DOBA_EXPECT_EQUAL(current.closes, 0);
 
   expect_responses(current.wire, {{200, "now"}, {200, "now"}, {200, "now"}});
-
 }
 
+// +===========================================================================+
+// | [>] synchronous responses reuse engine storage and engines  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "synchronous responses reuse engine storage and engines remain "
     "independent") {
@@ -1617,6 +1696,9 @@ DOBA_TEST(
   DOBA_EXPECT_EQUAL(sent, 3);
 }
 
+// +===========================================================================+
+// | [>] queued synchronous responses do not overwrite a         ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "queued synchronous responses do not overwrite a pending async response") {
   router<request, response> routes;
@@ -1645,6 +1727,6 @@ DOBA_TEST(
   DOBA_EXPECT(first < second && second < third);
   DOBA_EXPECT_EQUAL(current.closes, 0);
 
-  expect_responses(current.wire, {{200, "pending"}, {200, "first"}, {200, "second"}});
-
+  expect_responses(current.wire,
+                   {{200, "pending"}, {200, "first"}, {200, "second"}});
 }

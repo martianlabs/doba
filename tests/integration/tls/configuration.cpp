@@ -135,10 +135,9 @@ void write_key(const std::filesystem::path& path, EVP_PKEY* key,
       BIO_new_file(path.string().c_str(), "r"), BIO_free);
   require(saved != nullptr);
   std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> parsed(
-      PEM_read_bio_PrivateKey(saved.get(), nullptr, nullptr,
-                             password.data()), EVP_PKEY_free);
+      PEM_read_bio_PrivateKey(saved.get(), nullptr, nullptr, password.data()),
+      EVP_PKEY_free);
   require(parsed != nullptr && EVP_PKEY_eq(parsed.get(), key) == 1);
-
 }
 
 // /////////////////////////////////////////////////////////////////////////////

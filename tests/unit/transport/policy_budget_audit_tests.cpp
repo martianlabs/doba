@@ -41,18 +41,21 @@ using martianlabs::doba::transport::detail::send_state;
 
 }  // namespace
 
+// +===========================================================================+
+// | [>] empty terminal readers release ownership after clear    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "empty terminal readers release ownership after clear or "
     "failure") {
   auto owner = std::make_shared<const std::string>("owned");
   auto byte_source = [&] {
-    return std::make_unique<reader>(reader::shared(
-        owner, std::as_bytes(std::span(*owner))));
+    return std::make_unique<reader>(
+        reader::shared(owner, std::as_bytes(std::span(*owner))));
   };
   send_state output(16);
   DOBA_EXPECT(output.push({}, {},
-                          std::make_unique<reader>(
-                              reader::shared(owner, std::span<const std::byte>{}))));
+                          std::make_unique<reader>(reader::shared(
+                              owner, std::span<const std::byte>{}))));
   DOBA_EXPECT_EQUAL(owner.use_count(), 2);
   DOBA_EXPECT(!output.push({}, {}, byte_source()));
   DOBA_EXPECT(

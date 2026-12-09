@@ -57,7 +57,8 @@ DOBA_TEST("mutable handler signatures retain their argument count") {
   using namespace martianlabs::doba::protocol::http::detail;
   static_assert(router_handler_lambda<decltype(sync)>);
   static_assert(router_handler_signature<
-                    decltype(&decltype(sync)::operator())>::parameter_count == 1);
+                    decltype(&decltype(sync)::operator())>::parameter_count ==
+                1);
 }
 
 // +===========================================================================+
@@ -81,7 +82,8 @@ DOBA_TEST("noexcept qualifiers preserve routing parameter counts") {
   static_assert(router_handler_lambda<decltype(sync)>);
   static_assert(router_handler_lambda<decltype(mutable_sync)>);
   static_assert(router_handler_signature<
-                    decltype(&decltype(sync)::operator())>::parameter_count == 1);
+                    decltype(&decltype(sync)::operator())>::parameter_count ==
+                1);
   static_assert(
       router_handler_signature<
           decltype(&decltype(mutable_sync)::operator())>::parameter_count == 1);

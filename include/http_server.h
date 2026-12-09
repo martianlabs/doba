@@ -95,13 +95,11 @@ class http_server
       typename ENty::policies_type engine_configuration,
       std::tuple<AUty...> authentication, RouterArgs&&... router_args)
       : server<ENty,
-               TRty<ENty, protocol::http::v11::detail::engine_factory<
-                              ENty, ROty>>>{std::move(transport_configuration),
-                                            protocol::http::v11::detail::
-                                                make_engine_factory<ENty>(
-                                                    std::move(
-                                                        engine_configuration),
-                                                    this->router_)},
+               TRty<ENty,
+                    protocol::http::v11::detail::engine_factory<ENty, ROty>>>{
+            std::move(transport_configuration),
+            protocol::http::v11::detail::make_engine_factory<ENty>(
+                std::move(engine_configuration), this->router_)},
         authentication_(std::move(authentication)),
         router_(std::forward<RouterArgs>(router_args)...) {
     // +-----------------------------------------------------------------------+
@@ -135,6 +133,9 @@ class http_server
     });
   }
   ~http_server() { this->stop(); }
+  // +=========================================================================+
+  // | [>] add_route                                                ( public ) |
+  // +-------------------------------------------------------------------------+
   template <typename Hty, typename... Mty>
     requires protocol::http::detail::router_handler_lambda<Hty>
   http_server& add_route(std::string_view method, std::string_view route,
@@ -147,6 +148,9 @@ class http_server
     return *this;
   }
 
+  // +=========================================================================+
+  // | [>] add_route                                                ( public ) |
+  // +-------------------------------------------------------------------------+
   template <typename Aty, typename Hty, typename... Mty>
     requires protocol::http::detail::router_handler_lambda<Hty> &&
              (std::same_as<Aty, AUty> || ...)

@@ -37,14 +37,26 @@
 namespace martianlabs::doba::protocol::http {
 namespace detail {
 // Used only to inspect the declared result, never to execute middleware.
+// +===========================================================================+
+// | [>] middleware_probe                                           ( struct ) |
+// +---------------------------------------------------------------------------+
 struct middleware_probe {
   common::task<void> operator()() const;
 };
+// +===========================================================================+
+// | [>] middleware_owns_next                                       ( struct ) |
+// +---------------------------------------------------------------------------+
 template <typename>
 struct middleware_owns_next : std::false_type {};
+// +===========================================================================+
+// | [>] middleware_owns_next                                       ( struct ) |
+// +---------------------------------------------------------------------------+
 template <typename C, typename R, typename Q, typename S, typename Next>
 struct middleware_owns_next<R (C::*)(Q, S, Next) const>
     : std::bool_constant<!std::is_reference_v<Next>> {};
+// +===========================================================================+
+// | [>] middleware_owns_next                                       ( struct ) |
+// +---------------------------------------------------------------------------+
 template <typename C, typename R, typename Q, typename S, typename Next>
 struct middleware_owns_next<R (C::*)(Q, S, Next) const noexcept>
     : std::bool_constant<!std::is_reference_v<Next>> {};
@@ -53,11 +65,20 @@ struct middleware_owns_next<R (C::*)(Q, S, Next) const noexcept>
 // Immutable configuration shared by requests. Middleware must be
 // const-callable; mutable application state referenced by it must support
 // concurrent access.
+// +===========================================================================+
+// | [>] middleware_chain                                            ( class ) |
+// +---------------------------------------------------------------------------+
 template <typename... Mty>
 class middleware_chain {
  public:
+  // +=========================================================================+
+  // | [>] CONSTANTs                                                ( public ) |
+  // +-------------------------------------------------------------------------+
   static constexpr bool empty = sizeof...(Mty) == 0;
 
+  // +=========================================================================+
+  // | [>] CONSTRUCTORs/DESTRUCTORs                                 ( public ) |
+  // +-------------------------------------------------------------------------+
   middleware_chain()
     requires(std::default_initializable<Mty> && ...)
   = default;
@@ -65,6 +86,9 @@ class middleware_chain {
     requires(!empty)
       : middleware_(std::move(middleware)...) {}
 
+  // +=========================================================================+
+  // | [>] asynchronous                                             ( public ) |
+  // +-------------------------------------------------------------------------+
   template <typename Q, typename S>
   static constexpr bool asynchronous =
       (std::same_as<std::invoke_result_t<const Mty&, const Q&, S&,
@@ -72,6 +96,9 @@ class middleware_chain {
                     common::task<void>> ||
        ...);
 
+  // +=========================================================================+
+  // | [>] invoke                                                   ( public ) |
+  // +-------------------------------------------------------------------------+
   template <typename Q, typename S, typename Terminal>
   void invoke(const Q& req, S& res, Terminal terminal) const {
     static_assert((std::same_as<std::invoke_result_t<const Mty&, const Q&, S&,
@@ -84,6 +111,9 @@ class middleware_chain {
 
   // Own the terminal callable in this frame: a temporary coroutine lambda must
   // not disappear while its operator() is suspended.
+  // +=========================================================================+
+  // | [>] invoke_async                                             ( public ) |
+  // +-------------------------------------------------------------------------+
   template <typename Q, typename S, typename Terminal>
   common::task<void> invoke_async(const Q& req, S& res,
                                   Terminal terminal) const {
@@ -96,15 +126,24 @@ class middleware_chain {
   }
 
  private:
+  // +=========================================================================+
+  // | [>] next_step                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   template <std::size_t I, typename Q, typename S, typename Terminal,
             bool Async>
   struct next_step {
+    // +=======================================================================+
+    // | [>] ATTRIBUTEs                                             ( public ) |
+    // +-----------------------------------------------------------------------+
     const middleware_chain& chain;
     const Q& req;
     S& res;
     Terminal& terminal;
     mutable bool called{false};
 
+    // +=======================================================================+
+    // | [>] CONSTRUCTORs/DESTRUCTORs                               ( public ) |
+    // +-----------------------------------------------------------------------+
     next_step(const next_step&) = delete;
     next_step(next_step&& other) noexcept
         : chain(other.chain),
@@ -121,6 +160,9 @@ class middleware_chain {
           "Middleware must take its continuation by value");
     }
 
+    // +=======================================================================+
+    // | [>] operator()                                             ( public ) |
+    // +-----------------------------------------------------------------------+
     auto operator()() const {
       if (std::exchange(called, true)) {
         throw std::logic_error("Middleware continuation already invoked");
@@ -132,6 +174,9 @@ class middleware_chain {
     }
   };
 
+  // +=========================================================================+
+  // | [>] invoke_sync                                             ( private ) |
+  // +-------------------------------------------------------------------------+
   template <std::size_t I, typename Q, typename S, typename Terminal>
   void invoke_sync(const Q& req, S& res, Terminal& terminal) const {
     if constexpr (I == sizeof...(Mty)) {
@@ -143,6 +188,9 @@ class middleware_chain {
     }
   }
 
+  // +=========================================================================+
+  // | [>] invoke_async_at                                         ( private ) |
+  // +-------------------------------------------------------------------------+
   template <std::size_t I, typename Q, typename S, typename Terminal>
   common::task<void> invoke_async_at(const Q& req, S& res,
                                      Terminal& terminal) const {
@@ -160,6 +208,9 @@ class middleware_chain {
     }
   }
 
+  // +=========================================================================+
+  // | [>] invoke_sync_terminal                                    ( private ) |
+  // +-------------------------------------------------------------------------+
   template <typename Terminal>
   static common::task<void> invoke_sync_terminal(Terminal& terminal) {
     std::invoke(terminal);
@@ -171,6 +222,9 @@ class middleware_chain {
 #else
   [[no_unique_address]]
 #endif
+  // +=========================================================================+
+  // | [>] ATTRIBUTEs                                              ( private ) |
+  // +-------------------------------------------------------------------------+
   std::tuple<Mty...> middleware_;
 };
 

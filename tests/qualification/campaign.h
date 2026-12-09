@@ -43,7 +43,7 @@ inline std::vector<std::string> required_groups(bool windows, bool tls) {
       "doba_stream_integrity_tests", "doba_test_diagnostics_tests",
       "doba_qualification_tests",    "doba_http_policy_tests",
       "doba_transport_policy_tests", "doba_resource_contract_tests",
-      "doba_common_resource_tests", "doba_signaler_contract_tests"};
+      "doba_common_resource_tests",  "doba_signaler_contract_tests"};
   std::vector<std::string> native =
       windows
           ? std::vector<std::string>{"iocp_completion", "windows_lifecycle",

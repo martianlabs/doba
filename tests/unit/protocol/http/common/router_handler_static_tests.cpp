@@ -51,8 +51,8 @@ DOBA_TEST("alias accepts and invokes the documented callback") {
   router_handler_static<router_empty_request, router_empty_response> handler =
       [&](const router_empty_request& req, router_empty_response& res) {
         calls++;
-    seen_request = &req;
-    seen_response = &res;
+        seen_request = &req;
+        seen_response = &res;
       };
   router_empty_request req;
   router_empty_response res;

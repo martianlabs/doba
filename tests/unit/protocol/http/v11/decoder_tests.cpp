@@ -80,10 +80,12 @@ static_assert(!contracts::response<int>);
 constexpr std::size_t receive_capacity = 5120;
 constexpr std::size_t max_query_parameters = 128;
 
+// +===========================================================================+
+// | [>] binary_payload                                             ( public ) |
+// +---------------------------------------------------------------------------+
 std::string binary_payload(std::size_t size) {
   std::string bytes(size, '\0');
-  for (std::size_t i = 0; i < size; ++i)
-    bytes[i] = static_cast<char>(i % 256);
+  for (std::size_t i = 0; i < size; ++i) bytes[i] = static_cast<char>(i % 256);
   return bytes;
 }
 
@@ -243,6 +245,9 @@ void check_header(std::string_view name, std::string_view field_value,
 }
 }  // namespace
 
+// +===========================================================================+
+// | [>] decoder fixture dispatches completed requests exactly   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("decoder fixture dispatches completed requests exactly once") {
   constexpr std::string_view source =
       "GET /fixture HTTP/1.1\r\nHost: fixture\r\nX-Probe: yes\r\n\r\n";
@@ -266,6 +271,9 @@ DOBA_TEST("decoder fixture dispatches completed requests exactly once") {
   DOBA_EXPECT_EQUAL(calls, 1);
 }
 
+// +===========================================================================+
+// | [>] owned storage keeps a request valid across decoder      ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("owned storage keeps a request valid across decoder reuse") {
   decoder_input value;
   const std::string first =
@@ -298,6 +306,9 @@ DOBA_TEST("owned storage keeps a request valid across decoder reuse") {
       "data");
 }
 
+// +===========================================================================+
+// | [>] detached request keeps a spilled body readable          ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("detached request keeps a spilled body readable") {
   decoder_input value;
   std::string body(policies::kDefaultRequestBodyMemoryThreshold + 1, '\0');
@@ -325,7 +336,8 @@ DOBA_TEST("detached request keeps a spilled body readable") {
   DOBA_EXPECT(state.complete);
   DOBA_EXPECT_EQUAL(state.produced, body.size());
   DOBA_EXPECT_EQUAL(
-      std::string_view(reinterpret_cast<const char*>(output.data()), output.size()),
+      std::string_view(reinterpret_cast<const char*>(output.data()),
+                       output.size()),
       body);
 }
 
@@ -393,6 +405,9 @@ DOBA_TEST("incomplete head fails at configured head limit") {
 // +---------------------------------------------------------------------------+
 DOBA_TEST("request head size is bounded by HTTP policy") {
   constexpr std::size_t capacity = policies::kDefaultMaxRequestHeadSize;
+  // +=========================================================================+
+  // | [>] shape                                                    ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct shape {
     std::string_view name;
     std::string_view prefix;
@@ -493,7 +508,8 @@ DOBA_TEST("request body spans default receive buffers") {
   DOBA_EXPECT(state.complete);
   DOBA_EXPECT_EQUAL(state.produced, body.size());
   DOBA_EXPECT_EQUAL(
-      std::string_view(reinterpret_cast<const char*>(output.data()), output.size()),
+      std::string_view(reinterpret_cast<const char*>(output.data()),
+                       output.size()),
       body);
 }
 
@@ -561,6 +577,9 @@ DOBA_TEST("parses a valid request at every transport split") {
 // | [>] parses each target form at every transport split        ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("parses every request target form at every transport split") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view source;
     target target_form;
@@ -779,6 +798,9 @@ DOBA_TEST("decoder reuses storage after sequential dispatch") {
 // | [>] invalid conditional dates are ignored                   ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("invalid conditional dates do not reject requests") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view name;
     std::string_view value;
@@ -867,6 +889,9 @@ DOBA_TEST("rejects malformed request line and header syntax") {
 // | [>] classifies incomplete and terminal request lines        ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("distinguishes incomplete and terminal invalid request lines") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view source;
     deserialization_status expected;
@@ -936,6 +961,9 @@ DOBA_TEST("distinguishes incomplete and terminal invalid request lines") {
 // | [>] rejects invalid cross header combinations               ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("rejects invalid cross header combinations") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view invalid;
     std::string_view valid;
@@ -1081,6 +1109,9 @@ DOBA_TEST("content length permits leading zeroes") {
 // | [>] rejects request smuggling vectors                       ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("rejects request smuggling vectors") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view invalid;
     std::string_view valid;
@@ -1408,6 +1439,9 @@ DOBA_TEST("discards syntactic trailer fields") {
 // | [>] rejects unsupported HTTP versions                       ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("rejects unsupported HTTP versions") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view version;
     std::string_view status;
@@ -2054,9 +2088,9 @@ DOBA_TEST("decoder accepts valid Sec-WebSocket-Extensions") {
 // | [>] invalid Sec-WebSocket-Extensions dispatch               ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("decoder rejects invalid Sec-WebSocket-Extensions") {
-  for (const auto value : {"extension;name=", "x;p=\"\"", "x;p=\"a,b\"",
-                           "x;p=\"a;b\"", "x;p=\"a b\"", "x;p=\"a\\\"b\"",
-                           "x;p=\"a\\\\b\"", "x;", "x;;flag"}) {
+  for (const auto value :
+       {"extension;name=", "x;p=\"\"", "x;p=\"a,b\"", "x;p=\"a;b\"",
+        "x;p=\"a b\"", "x;p=\"a\\\"b\"", "x;p=\"a\\\\b\"", "x;", "x;;flag"}) {
     check_header("Sec-WebSocket-Extensions", value, false);
   }
 }
@@ -2863,7 +2897,8 @@ DOBA_TEST("request retains its open temporary body after unlink") {
   DOBA_EXPECT(state.complete);
   DOBA_EXPECT_EQUAL(state.produced, body.size());
   DOBA_EXPECT_EQUAL(
-      std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+      std::string_view(reinterpret_cast<const char*>(bytes.data()),
+                       bytes.size()),
       body);
   DOBA_EXPECT(!std::filesystem::exists(path));
 }
@@ -3095,6 +3130,9 @@ DOBA_TEST("absolute form rejects suffixes after IP literals at every split") {
 // | [>] absolute form preserves valid IP literal authorities    ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("absolute form preserves valid IP literals at every split") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view uri;
     std::string_view host;
@@ -3444,8 +3482,8 @@ DOBA_TEST("decoder reads chunked wire at the memory boundary across receives") {
                       limit + (second_chunk - 8171));
     decoder_input value;
     bool finished = false;
-    const std::string expected = std::string(8192, 'a') +
-                                 std::string(second_chunk, 'b');
+    const std::string expected =
+        std::string(8192, 'a') + std::string(second_chunk, 'b');
     value.on_request = [&](const request& decoded) {
       DOBA_EXPECT(decoded.has_body_reader());
       std::vector<std::byte> bytes(expected.size());
@@ -3454,7 +3492,8 @@ DOBA_TEST("decoder reads chunked wire at the memory boundary across receives") {
       DOBA_EXPECT(state.complete);
       DOBA_EXPECT_EQUAL(state.produced, expected.size());
       DOBA_EXPECT_EQUAL(
-          std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+          std::string_view(reinterpret_cast<const char*>(bytes.data()),
+                           bytes.size()),
           expected);
     };
     for (std::size_t offset = 0; offset < source.size();) {
@@ -3544,6 +3583,9 @@ DOBA_TEST("decoder counts forwarding hops across header fields") {
   }
 }
 
+// +===========================================================================+
+// | [>] decoder applies the configured query parameter limit    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("decoder applies the configured query parameter limit") {
   const std::string source = "GET /?a=1&b=2 HTTP/1.1\r\nHost: a\r\n\r\n";
   for (const std::size_t limit :
@@ -3569,6 +3611,9 @@ DOBA_TEST("decoder applies the configured query parameter limit") {
   DOBA_EXPECT_EQUAL(value.decode().code, deserialization_status::kSucceeded);
 }
 
+// +===========================================================================+
+// | [>] decoder applies the configured request head limit       ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("decoder applies the configured request head limit") {
   const std::string source = "GET / HTTP/1.1\r\nHost: a\r\n\r\n";
   for (const std::size_t limit : {source.size() - 1, source.size()}) {
@@ -3583,7 +3628,11 @@ DOBA_TEST("decoder applies the configured request head limit") {
   }
 }
 
-DOBA_TEST("decoder reads bodies with immediate and one-byte memory thresholds") {
+// +===========================================================================+
+// | [>] decoder reads bodies with immediate and one-byte        ( test-case ) |
+// +---------------------------------------------------------------------------+
+DOBA_TEST(
+    "decoder reads bodies with immediate and one-byte memory thresholds") {
   const std::string source =
       "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 2\r\n\r\nxy";
   for (const std::size_t threshold : {std::size_t{0}, std::size_t{1}}) {
@@ -3606,6 +3655,9 @@ DOBA_TEST("decoder reads bodies with immediate and one-byte memory thresholds") 
   }
 }
 
+// +===========================================================================+
+// | [>] custom body memory thresholds spill at exact raw and    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "custom body memory thresholds spill at exact raw and chunked sizes") {
   martianlabs::doba::tests::file_directory directory;
@@ -3652,6 +3704,9 @@ DOBA_TEST(
   }
 }
 
+// +===========================================================================+
+// | [>] decoder rejects zero head limits                        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("decoder rejects zero head limits") {
   for (const bool request_head : {false, true}) {
     policies configuration;
@@ -3670,6 +3725,9 @@ DOBA_TEST("decoder rejects zero head limits") {
   }
 }
 
+// +===========================================================================+
+// | [>] decoder applies configured chunk extension and trailer  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("decoder applies configured chunk extension and trailer limits") {
   const std::string extension =
       "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n"
@@ -3695,6 +3753,9 @@ DOBA_TEST("decoder applies configured chunk extension and trailer limits") {
   }
 }
 
+// +===========================================================================+
+// | [>] owned request survives fragmented input and decoder     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("owned request survives fragmented input and decoder destruction") {
   for (const std::size_t threshold : {0U, 32768U}) {
     std::optional<request> retained;
@@ -3742,6 +3803,9 @@ DOBA_TEST("owned request survives fragmented input and decoder destruction") {
   }
 }
 
+// +===========================================================================+
+// | [>] owned response survives decoder destruction             ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("owned response survives decoder destruction") {
   std::optional<response> retained;
   {
@@ -3754,6 +3818,9 @@ DOBA_TEST("owned response survives decoder destruction") {
   DOBA_EXPECT(serialized.head.starts_with("HTTP/1.1 200 "));
 }
 
+// +===========================================================================+
+// | [>] large operational limits do not reserve message buffers ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("large operational limits do not reserve message buffers") {
   policies configuration;
   configuration.max_request_head_size = std::numeric_limits<std::size_t>::max();
@@ -3800,6 +3867,9 @@ DOBA_TEST(
                     deserialization_status::kMoreBytesNeeded);
 }
 
+// +===========================================================================+
+// | [>] decoder drains pipelines and compacts an incomplete     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("decoder drains pipelines and compacts an incomplete next head") {
   for (const std::size_t padding : {0U, 8192U}) {
     decoder<request, response> value;
@@ -3831,6 +3901,9 @@ DOBA_TEST("decoder drains pipelines and compacts an incomplete next head") {
   }
 }
 
+// +===========================================================================+
+// | [>] decoder accepts a receive block larger than the head    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("decoder accepts a receive block larger than the head limit") {
   policies configuration;
   configuration.max_request_head_size = 64;
@@ -3861,6 +3934,9 @@ DOBA_TEST("decoder accepts a receive block larger than the head limit") {
                     deserialization_status::kMoreBytesNeeded);
 }
 
+// +===========================================================================+
+// | [>] decoder borrows immutable input and makes an            ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "decoder borrows immutable input and makes an independent owned request") {
   for (const bool chunked : {false, true}) {
@@ -3924,13 +4000,17 @@ DOBA_TEST(
         DOBA_EXPECT(state.complete);
         DOBA_EXPECT_EQUAL(state.produced, body.size());
         DOBA_EXPECT_EQUAL(
-            std::string_view(reinterpret_cast<const char*>(body.data()), body.size()),
+            std::string_view(reinterpret_cast<const char*>(body.data()),
+                             body.size()),
             "abc");
       }
     }
   }
 }
 
+// +===========================================================================+
+// | [>] decoder completes every residual split then returns to  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "decoder completes every residual split then returns to direct input") {
   for (const bool chunked : {false, true}) {
@@ -3966,7 +4046,8 @@ DOBA_TEST(
         DOBA_EXPECT(state.complete);
         DOBA_EXPECT_EQUAL(state.produced, 3U);
         DOBA_EXPECT_EQUAL(
-            std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+            std::string_view(reinterpret_cast<const char*>(bytes.data()),
+                             bytes.size()),
             "abc");
         auto following = value.deserialize(input);
         DOBA_EXPECT_EQUAL(following.code, deserialization_status::kSucceeded);
@@ -3980,6 +4061,9 @@ DOBA_TEST(
   }
 }
 
+// +===========================================================================+
+// | [>] decoder rejects complete malformed CONNECT heads at     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("decoder rejects complete malformed CONNECT heads at every split") {
   for (const std::string_view head : {"CONNECT T- / HTTP/1.1\r\n\r\n",
                                       "CONNECT missing-port HTTP/1.1\r\n\r\n",
@@ -4016,6 +4100,9 @@ DOBA_TEST("decoder rejects complete malformed CONNECT heads at every split") {
   }
 }
 
+// +===========================================================================+
+// | [>] decoder retains incomplete absolute URI userinfo at     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("decoder retains incomplete absolute URI userinfo at every split") {
   for (const std::string_view authority :
        {"user:pass@target.example", ":pass@target.example",
@@ -4059,6 +4146,9 @@ DOBA_TEST("decoder retains incomplete absolute URI userinfo at every split") {
   }
 }
 
+// +===========================================================================+
+// | [>] decoder defers malformed URI prefixes until a           ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("decoder defers malformed URI prefixes until a delimiter or limit") {
   for (const std::string_view wire :
        {"GET custom://user:pass", "GET custom://:pass",
@@ -4098,6 +4188,9 @@ DOBA_TEST("decoder defers malformed URI prefixes until a delimiter or limit") {
   }
 }
 
+// +===========================================================================+
+// | [>] decoder replies own their bytes across reuse and        ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("decoder replies own their bytes across reuse and destruction") {
   for (const bool interim : {false, true}) {
     std::optional<response> held;

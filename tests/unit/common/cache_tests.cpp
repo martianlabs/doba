@@ -41,6 +41,9 @@ using namespace martianlabs::doba::common;
 using martianlabs::doba::tests::manual_event;
 using martianlabs::doba::tests::scope_exit;
 
+// +===========================================================================+
+// | [>] text                                                     ( function ) |
+// +---------------------------------------------------------------------------+
 auto text(std::string value) {
   return std::make_shared<const std::string>(std::move(value));
 }

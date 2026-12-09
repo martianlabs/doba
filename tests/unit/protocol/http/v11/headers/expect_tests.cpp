@@ -92,7 +92,8 @@ DOBA_TEST("interpret recognizes only 100 continue") {
   parsed.elements.push_back("extension");
   DOBA_EXPECT_EQUAL(expect::interpret(parsed, state, policy), verdict::kReject);
   connection partial;
-  DOBA_EXPECT_EQUAL(expect::interpret(parsed, partial, policy), verdict::kReject);
+  DOBA_EXPECT_EQUAL(expect::interpret(parsed, partial, policy),
+                    verdict::kReject);
   DOBA_EXPECT(partial.expects_continue);
   connection rejected_first;
   parsed_parameter_list reversed{{"extension", "100-continue"}};

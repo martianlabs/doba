@@ -38,6 +38,9 @@
 namespace {
 // Reentrancy remains outside the owner contract. Keep its defensive guard
 // intact when readiness and sleeping share one state representation.
+// +===========================================================================+
+// | [>] observe_running_execution                                ( function ) |
+// +---------------------------------------------------------------------------+
 martianlabs::doba::common::task<> observe_running_execution(
     martianlabs::doba::common::task_execution*& owner, bool& observed) {
   observed = !owner->ready() && !owner->deadline() &&
@@ -46,6 +49,9 @@ martianlabs::doba::common::task<> observe_running_execution(
 }
 }  // namespace
 
+// +===========================================================================+
+// | [>] controlled execution rejects accidental recursive       ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("controlled execution rejects accidental recursive resumption") {
   using martianlabs::doba::common::task_execution;
   task_execution* owner = nullptr;
@@ -66,11 +72,17 @@ using martianlabs::doba::common::yield;
 using clock_type = task_execution::clock;
 
 // Keep coroutine parameters alive until the frame is destroyed.
+// +===========================================================================+
+// | [>] finish                                                   ( function ) |
+// +---------------------------------------------------------------------------+
 task<> finish(std::shared_ptr<int>, int& steps) {
   ++steps;
   co_return;
 }
 
+// +===========================================================================+
+// | [>] sequence                                                 ( function ) |
+// +---------------------------------------------------------------------------+
 task<> sequence(std::shared_ptr<int>, int& steps) {
   ++steps;
   co_await yield();
@@ -79,11 +91,17 @@ task<> sequence(std::shared_ptr<int>, int& steps) {
   ++steps;
 }
 
+// +===========================================================================+
+// | [>] fail                                                     ( function ) |
+// +---------------------------------------------------------------------------+
 task<> fail(bool suspended) {
   if (suspended) co_await yield();
   throw std::runtime_error("controlled failure");
 }
 
+// +===========================================================================+
+// | [>] sleep_once                                               ( function ) |
+// +---------------------------------------------------------------------------+
 task<> sleep_once(clock_type::duration duration, int& steps) {
   ++steps;
   co_await sleep_for(duration);
@@ -115,10 +133,16 @@ struct foreign_awaiter {
   void await_resume() const noexcept { touched = true; }
 };
 
+// +===========================================================================+
+// | [>] foreign                                                  ( function ) |
+// +---------------------------------------------------------------------------+
 task<> foreign(bool& touched, bool ready) {
   co_await foreign_awaiter{touched, ready};
 }
 
+// +===========================================================================+
+// | [>] yields                                                   ( function ) |
+// +---------------------------------------------------------------------------+
 task<> yields(int& steps) {
   for (int i = 0; i < 1000; ++i) {
     ++steps;
@@ -126,6 +150,9 @@ task<> yields(int& steps) {
   }
 }
 
+// +===========================================================================+
+// | [>] local_lifetime                                           ( function ) |
+// +---------------------------------------------------------------------------+
 task<> local_lifetime(const std::shared_ptr<int>& token, bool fail_at_end) {
   auto retained = token;
   co_await yield();
@@ -139,15 +166,24 @@ task<> local_lifetime(const std::shared_ptr<int>& token, bool fail_at_end) {
 // /////////////////////////////////////////////////////////////////////////////
 struct awaitable {
   bool& touched;
+  // +=========================================================================+
+  // | [>] operator co_await                                        ( public ) |
+  // +-------------------------------------------------------------------------+
   foreign_awaiter operator co_await() const noexcept {
     touched = true;
     return {touched, true};
   }
 };
 
+// +===========================================================================+
+// | [>] foreign_operator                                         ( function ) |
+// +---------------------------------------------------------------------------+
 task<> foreign_operator(bool& touched) { co_await awaitable{touched}; }
 }  // namespace
 
+// +===========================================================================+
+// | [>] controlled task adopts lazily and retains its           ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("controlled task adopts lazily and retains its completed frame") {
   static_assert(!std::is_copy_constructible_v<task_execution>);
   static_assert(!std::is_move_constructible_v<task_execution>);
@@ -176,6 +212,9 @@ DOBA_TEST("controlled task adopts lazily and retains its completed frame") {
   DOBA_EXPECT_EQUAL(token.use_count(), 1);
 }
 
+// +===========================================================================+
+// | [>] controlled task yields once per turn and honors sleep   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("controlled task yields once per turn and honors sleep eligibility") {
   int steps = 0;
   task_execution work(sequence({}, steps));
@@ -201,6 +240,9 @@ DOBA_TEST("controlled task yields once per turn and honors sleep eligibility") {
   DOBA_EXPECT(!work.error());
 }
 
+// +===========================================================================+
+// | [>] controlled task cancellation releases every suspended   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("controlled task cancellation releases every suspended state") {
   for (int turns : {0, 1, 2, 3}) {
     auto token = std::make_shared<int>(0);
@@ -221,6 +263,9 @@ DOBA_TEST("controlled task cancellation releases every suspended state") {
   }
 }
 
+// +===========================================================================+
+// | [>] controlled task destruction releases suspended frames   ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("controlled task destruction releases suspended frames") {
   for (int turns : {0, 1, 2, 3}) {
     auto token = std::make_shared<int>(0);
@@ -237,6 +282,9 @@ DOBA_TEST("controlled task destruction releases suspended frames") {
   }
 }
 
+// +===========================================================================+
+// | [>] controlled task retains exceptions before and after     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("controlled task retains exceptions before and after suspension") {
   for (bool suspended : {false, true}) {
     task_execution work(fail(suspended));
@@ -261,6 +309,9 @@ DOBA_TEST("controlled task retains exceptions before and after suspension") {
   }
 }
 
+// +===========================================================================+
+// | [>] controlled task rejects foreign awaiters before         ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("controlled task rejects foreign awaiters before invoking them") {
   for (bool ready : {false, true}) {
     bool touched = false;
@@ -279,6 +330,9 @@ DOBA_TEST("controlled task rejects foreign awaiters before invoking them") {
   }
 }
 
+// +===========================================================================+
+// | [>] controlled task skips nonpositive sleeps in the same    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("controlled task skips nonpositive sleeps in the same turn") {
   for (auto duration : {clock_type::duration::zero(), clock_type::duration(-1),
                         clock_type::duration::min()}) {
@@ -292,6 +346,9 @@ DOBA_TEST("controlled task skips nonpositive sleeps in the same turn") {
   }
 }
 
+// +===========================================================================+
+// | [>] task sleep saturates overflowing positive deadlines     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("task sleep saturates overflowing positive deadlines") {
   int steps = 0;
   task_execution work(sleep_once(clock_type::duration::max(), steps));
@@ -305,6 +362,9 @@ DOBA_TEST("task sleep saturates overflowing positive deadlines") {
   DOBA_EXPECT_EQUAL(steps, 1);
 }
 
+// +===========================================================================+
+// | [>] controlled task has no recursive yield resumption       ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("controlled task has no recursive yield resumption") {
   int steps = 0;
   task_execution work(yields(steps));
@@ -319,6 +379,9 @@ DOBA_TEST("controlled task has no recursive yield resumption") {
   DOBA_EXPECT_EQUAL(steps, 1000);
 }
 
+// +===========================================================================+
+// | [>] controlled task permits serialized migration between    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("controlled task permits serialized migration between workers") {
   int steps = 0;
   task_execution work(sequence({}, steps));
@@ -340,6 +403,9 @@ DOBA_TEST("controlled task permits serialized migration between workers") {
   DOBA_EXPECT(work.done());
 }
 
+// +===========================================================================+
+// | [>] task rejects repeated transfer to an execution owner    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("task rejects repeated transfer to an execution owner") {
   int steps = 0;
   auto value = finish({}, steps);
@@ -355,6 +421,9 @@ DOBA_TEST("task rejects repeated transfer to an execution owner") {
   DOBA_EXPECT_EQUAL(steps, 1);
 }
 
+// +===========================================================================+
+// | [>] controlled task cleans body locals on cancellation and  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("controlled task cleans body locals on cancellation and completion") {
   for (bool fail_at_end : {false, true}) {
     for (bool cancel : {false, true}) {
@@ -376,6 +445,9 @@ DOBA_TEST("controlled task cleans body locals on cancellation and completion") {
   }
 }
 
+// +===========================================================================+
+// | [>] controlled task rejects operator co_await before it     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("controlled task rejects operator co_await before it publishes") {
   bool touched = false;
   task_execution work(foreign_operator(touched));

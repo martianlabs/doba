@@ -421,6 +421,9 @@ DOBA_TEST("filesystem rejects native special paths") {
   }
 }
 
+// +===========================================================================+
+// | [>] filesystem metadata describes handles and selected      ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "filesystem metadata describes handles and selected slices stay bounded") {
   file_directory directory;

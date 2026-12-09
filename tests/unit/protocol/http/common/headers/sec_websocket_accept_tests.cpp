@@ -94,12 +94,11 @@ DOBA_TEST("check handles string view boundaries") {
       for (unsigned int byte = 0; byte <= 255; ++byte) {
         std::string value(length, 'A');
         value[position] = static_cast<char>(byte);
-        const bool alphabet = (byte >= 'A' && byte <= 'Z') ||
-                              (byte >= 'a' && byte <= 'z') ||
-                              (byte >= '0' && byte <= '9') ||
-                              byte == '+' || byte == '/';
-        const bool expected = alphabet ||
-                              (position == length - 1 && byte == '=');
+        const bool alphabet =
+            (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z') ||
+            (byte >= '0' && byte <= '9') || byte == '+' || byte == '/';
+        const bool expected =
+            alphabet || (position == length - 1 && byte == '=');
         martianlabs::doba::tests::unit::test_helper::set_context(
             "length " + std::to_string(length) + ", position " +
             std::to_string(position) + ", byte " + std::to_string(byte));

@@ -52,6 +52,9 @@ using common::yield;
 using namespace std::chrono_literals;
 }  // namespace
 
+// +===========================================================================+
+// | [>] ready task interests survive repeated RX and            ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("ready task interests survive repeated RX and serialized turns") {
   router routes;
   int steps = 0;
@@ -87,6 +90,9 @@ DOBA_TEST("ready task interests survive repeated RX and serialized turns") {
   DOBA_EXPECT_EQUAL(current.wire, complete);
 }
 
+// +===========================================================================+
+// | [>] full in-flight window does not spin for unadmitted raw  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("full in-flight window does not spin for unadmitted raw input") {
   router routes;
   int started = 0;

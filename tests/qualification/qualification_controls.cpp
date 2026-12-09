@@ -27,6 +27,9 @@
 
 using namespace martianlabs::doba::tests::tools;
 
+// +===========================================================================+
+// | [>] rejected                                                 ( function ) |
+// +---------------------------------------------------------------------------+
 template <class Function>
 static void rejected(Function function, const std::string& diagnostic) {
   try {
@@ -39,6 +42,9 @@ static void rejected(Function function, const std::string& diagnostic) {
   throw std::runtime_error("Negative control accepted: " + diagnostic);
 }
 
+// +===========================================================================+
+// | [>] coverage_controls                                        ( function ) |
+// +---------------------------------------------------------------------------+
 static void coverage_controls(const fs::path& root) {
   auto header = root / "include/common/measured.h";
   write(header, "<script>untrusted source</script>\n");
@@ -58,15 +64,15 @@ static void coverage_controls(const fs::path& root) {
       "SF:" + header.string() + "\nDA:1,2\nDA:2,0\nDA:3,1\nend_of_record\n";
   coverage_files files;
   merge(files, document, lcov, root);
-  for (auto invalid : {"1junk,2", "0,2", "4294967296,1", "1,2junk",
-                       "1,-1", "1,nan", "1,inf", "1,"}) {
+  for (auto invalid : {"1junk,2", "0,2", "4294967296,1", "1,2junk", "1,-1",
+                       "1,nan", "1,inf", "1,"}) {
     rejected(
         [&] {
           coverage_files scratch;
-          merge(scratch, document,
-                "SF:" + header.string() + "\nDA:" + invalid +
-                    "\nend_of_record\n",
-                root);
+          merge(
+              scratch, document,
+              "SF:" + header.string() + "\nDA:" + invalid + "\nend_of_record\n",
+              root);
         },
         "Invalid LCOV");
   }
@@ -74,10 +80,12 @@ static void coverage_controls(const fs::path& root) {
     auto invalid = document;
     invalid["data"][size_t{0}]["files"][size_t{0}]["branches"][size_t{0}]
            [size_t{4}] = count;
-    rejected([&] {
-      coverage_files scratch;
-      merge(scratch, invalid, lcov, root);
-    }, "Invalid LLVM branch hit count");
+    rejected(
+        [&] {
+          coverage_files scratch;
+          merge(scratch, invalid, lcov, root);
+        },
+        "Invalid LLVM branch hit count");
   }
   {
     coverage_files checksummed;
@@ -156,6 +164,9 @@ static void coverage_controls(const fs::path& root) {
           "HTML report did not escape source text");
 }
 
+// +===========================================================================+
+// | [>] path_controls                                            ( function ) |
+// +---------------------------------------------------------------------------+
 static void path_controls(const fs::path& root) {
   auto source = root / "source tree";
   auto header = source / "include/common/probe.h";

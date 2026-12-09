@@ -138,6 +138,9 @@ DOBA_TEST("HTTP/1.1 routes typed parameter boundaries without partial parses") {
                           text_response(res, value ? "true" : "false");
                         });
   http_server.start();
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view path;
     std::string_view status;
@@ -168,7 +171,8 @@ DOBA_TEST("HTTP/1.1 routes typed parameter boundaries without partial parses") {
       DOBA_EXPECT_EQUAL(result->status, test.status);
       DOBA_EXPECT_EQUAL(result->body, test.body);
     }
-    DOBA_EXPECT_EQUAL(calls.load() - before, test.status == "HTTP/1.1 200 OK" ? 1u : 0u);
+    DOBA_EXPECT_EQUAL(calls.load() - before,
+                      test.status == "HTTP/1.1 200 OK" ? 1u : 0u);
     client.close();
   }
   DOBA_EXPECT_EQUAL(calls.load(), 5);
@@ -228,7 +232,12 @@ DOBA_TEST("HTTP/1.1 reports allowed methods across all matching route kinds") {
   http_server.start();
   DOBA_EXPECT(client.connect(port));
 
-  struct fixture { std::string_view path, status, allow; };
+  // +=========================================================================+
+  // | [>] fixture                                                  ( struct ) |
+  // +-------------------------------------------------------------------------+
+  struct fixture {
+    std::string_view path, status, allow;
+  };
   const fixture cases[] = {
       {"/assets/42", "HTTP/1.1 405 Method Not Allowed", "POST, DELETE"},
       {"/assets/logo", "HTTP/1.1 405 Method Not Allowed", "GET, DELETE"},
@@ -236,7 +245,7 @@ DOBA_TEST("HTTP/1.1 reports allowed methods across all matching route kinds") {
       {"/assets", "HTTP/1.1 404 Not Found", ""}};
   for (const auto& test : cases) {
     DOBA_EXPECT(client.send_all("PUT " + std::string(test.path) +
-                               " HTTP/1.1\r\nHost: a\r\n\r\n"));
+                                " HTTP/1.1\r\nHost: a\r\n\r\n"));
     const auto result = receive_http_response(client);
     DOBA_EXPECT(result.has_value());
     DOBA_EXPECT_EQUAL(result->status, test.status);
@@ -300,6 +309,9 @@ DOBA_TEST(
 }
 
 #ifdef _WIN32
+// +===========================================================================+
+// | [>] HTTP/1.1 authenticates Basic and Bearer over            ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("HTTP/1.1 authenticates Basic and Bearer over persistent TCP") {
   namespace doba = martianlabs::doba;
   namespace auth = doba::protocol::http::auth;
@@ -385,7 +397,8 @@ DOBA_TEST("HTTP/1.1 authenticates Basic and Bearer over persistent TCP") {
 
   DOBA_EXPECT_EQUAL(basic_checks.load(), 1);
   DOBA_EXPECT_EQUAL(bearer_checks.load(), 2);
-  DOBA_EXPECT(client.send_all("GET /public HTTP/1.1\r\nHost: localhost\r\n\r\n"));
+  DOBA_EXPECT(
+      client.send_all("GET /public HTTP/1.1\r\nHost: localhost\r\n\r\n"));
   const auto continued = receive_http_response(client);
   DOBA_EXPECT(continued.has_value());
   DOBA_EXPECT_EQUAL(continued->status, "HTTP/1.1 200 OK");
@@ -398,6 +411,9 @@ DOBA_TEST("HTTP/1.1 authenticates Basic and Bearer over persistent TCP") {
 
 #endif
 
+// +===========================================================================+
+// | [>] HTTP/1.1 shares a Bearer provider across concurrent     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("HTTP/1.1 shares a Bearer provider across concurrent connections") {
   namespace doba = martianlabs::doba;
   namespace auth = doba::protocol::http::auth;
@@ -405,12 +421,16 @@ DOBA_TEST("HTTP/1.1 shares a Bearer provider across concurrent connections") {
   const uint16_t port = probe.find_available_port();
   DOBA_EXPECT(port != 0);
   std::atomic<int> checks{0}, copies{0}, handled{0}, received{0};
+  // +=========================================================================+
+  // | [>] validator                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct validator {
     std::atomic<int>& checks;
     std::atomic<int>& copies;
     validator(std::atomic<int>& checked, std::atomic<int>& copied)
         : checks(checked), copies(copied) {}
-    validator(const validator& other) : checks(other.checks), copies(other.copies) {
+    validator(const validator& other)
+        : checks(other.checks), copies(other.copies) {
       ++copies;
     }
     bool operator()(std::string_view token) const {
@@ -423,12 +443,14 @@ DOBA_TEST("HTTP/1.1 shares a Bearer provider across concurrent connections") {
                     doba::protocol::http::v11::engine<request, response>,
                     doba::transport::tcp, auth::bearer>
       server({.worker_count = kSocketWorkers,
-              .ip = "127.0.0.1", .port = std::to_string(port)},
+              .ip = "127.0.0.1",
+              .port = std::to_string(port)},
              {}, std::tuple{auth::bearer{"demo", validator{checks, copies}}});
-  server.add_route<auth::bearer>("GET", "/", [&](const request&, response& res) {
-    ++handled;
-    text_response(res, "accepted");
-  });
+  server.add_route<auth::bearer>("GET", "/",
+                                 [&](const request&, response& res) {
+                                   ++handled;
+                                   text_response(res, "accepted");
+                                 });
   server.start();
   copies = 0;  // Setup may copy; dispatch must use the registered provider.
   std::vector<std::jthread> clients;
@@ -448,12 +470,15 @@ DOBA_TEST("HTTP/1.1 shares a Bearer provider across concurrent connections") {
       if (!result) return;
       if (valid) {
         if (result->status == "HTTP/1.1 200 OK" && result->body == "accepted" &&
-            !result->header("WWW-Authenticate")) ++received;
+            !result->header("WWW-Authenticate"))
+          ++received;
       } else {
-        const auto expected = missing ? "Bearer realm=\"demo\""
-            : "Bearer realm=\"demo\", error=\"invalid_token\"";
+        const auto expected =
+            missing ? "Bearer realm=\"demo\""
+                    : "Bearer realm=\"demo\", error=\"invalid_token\"";
         if (result->status == "HTTP/1.1 401 Unauthorized" &&
-            result->header("WWW-Authenticate") == expected) ++received;
+            result->header("WWW-Authenticate") == expected)
+          ++received;
       }
     });
   }

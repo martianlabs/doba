@@ -39,9 +39,9 @@ using martianlabs::doba::protocol::http::target;
 DOBA_TEST("values are distinct and begin with unknown") {
   static_assert(std::is_enum_v<target>);
   DOBA_EXPECT_EQUAL(static_cast<int>(target::kUnknown), 0);
-  constexpr std::array values = {
-      target::kUnknown, target::kOriginForm, target::kAbsoluteForm,
-      target::kAuthorityForm, target::kAsteriskForm};
+  constexpr std::array values = {target::kUnknown, target::kOriginForm,
+                                 target::kAbsoluteForm, target::kAuthorityForm,
+                                 target::kAsteriskForm};
   for (std::size_t i = 0; i < values.size(); ++i)
     for (std::size_t j = i + 1; j < values.size(); ++j)
       DOBA_EXPECT(values[i] != values[j]);

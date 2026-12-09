@@ -68,7 +68,8 @@ std::string read_source(reader& source) {
   std::string output;
   source.read_all(output);
   if (!source.eof() || source.failed()) {
-    throw std::runtime_error("response test source did not complete successfully");
+    throw std::runtime_error(
+        "response test source did not complete successfully");
   }
   return output;
 }
@@ -97,6 +98,9 @@ DOBA_TEST("response identifies 100 Continue") {
   DOBA_EXPECT(!value.ok_200().is_continue_100());
 }
 
+// +===========================================================================+
+// | [>] response uses configured head and inline capacities     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("response uses configured head and inline capacities") {
   response value(64, 8);
   value.ok_200().set_header("Date", "fixed").set_body("123456789");
@@ -233,7 +237,7 @@ DOBA_TEST("bodyless responses survive chained moves") {
     DOBA_EXPECT(serialized.body.empty());
     DOBA_EXPECT(serialized_prefix.ends_with("\r\n\r\n"));
     const std::string_view status =
-        value == &source ? "HTTP/1.1 201 Created\r\n"
+        value == &source        ? "HTTP/1.1 201 Created\r\n"
         : value == &constructed ? "HTTP/1.1 202 Accepted\r\n"
                                 : "HTTP/1.1 200 OK\r\n";
     DOBA_EXPECT(serialized_prefix.starts_with(status));
@@ -858,6 +862,9 @@ DOBA_TEST("suppression preserves metadata and permits replacement") {
 // | [>] every status method emits its registered status line    ( test-case ) |
 // +---------------------------------------------------------------------------+
 DOBA_TEST("every status method emits its registered status line") {
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     response& (response::*set)();
     std::string_view line;
@@ -1008,8 +1015,8 @@ DOBA_TEST("informational 204 205 and 304 responses never serialize bodies") {
 DOBA_TEST("serialized views borrow response storage") {
   std::string head_storage, body_storage;
   response value(policies::kDefaultMaxResponseHeadSize,
-                 policies::kDefaultResponseBodyMemoryThreshold,
-                 head_storage, body_storage);
+                 policies::kDefaultResponseBodyMemoryThreshold, head_storage,
+                 body_storage);
   value.created_201();
   value.set_header("Date", "fixed").set_body("original");
   auto serialized = value.serialize();
@@ -1297,12 +1304,13 @@ DOBA_TEST("removing the last Date restores automatic generation") {
   DOBA_EXPECT(stamp[7] == ' ' && stamp[11] == ' ' && stamp[16] == ' ');
   DOBA_EXPECT(stamp[19] == ':' && stamp[22] == ':');
   DOBA_EXPECT(stamp.substr(25) == " GMT");
-  for (const std::size_t offset : {5U, 6U, 12U, 13U, 14U, 15U,
-                                  17U, 18U, 20U, 21U, 23U, 24U}) {
+  for (const std::size_t offset :
+       {5U, 6U, 12U, 13U, 14U, 15U, 17U, 18U, 20U, 21U, 23U, 24U}) {
     DOBA_EXPECT(stamp[offset] >= '0' && stamp[offset] <= '9');
   }
-  constexpr std::string_view months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+  constexpr std::string_view months[] = {"Jan", "Feb", "Mar", "Apr",
+                                         "May", "Jun", "Jul", "Aug",
+                                         "Sep", "Oct", "Nov", "Dec"};
   unsigned month = 0;
   for (unsigned i = 0; i < 12; ++i) {
     if (stamp.substr(8, 3) == months[i]) month = i + 1;
@@ -1317,9 +1325,9 @@ DOBA_TEST("removing the last Date restores automatic generation") {
   DOBA_EXPECT(year >= 1601 && day.ok());
   constexpr std::string_view weekdays[] = {"Sun", "Mon", "Tue", "Wed",
                                            "Thu", "Fri", "Sat"};
-  DOBA_EXPECT_EQUAL(stamp.substr(0, 3),
-                    weekdays[std::chrono::weekday(std::chrono::sys_days(day))
-                                 .c_encoding()]);
+  DOBA_EXPECT_EQUAL(
+      stamp.substr(0, 3),
+      weekdays[std::chrono::weekday(std::chrono::sys_days(day)).c_encoding()]);
   DOBA_EXPECT(number(17) <= 23);
   DOBA_EXPECT(number(20) <= 59);
   DOBA_EXPECT(number(23) <= 60);
@@ -1488,6 +1496,9 @@ DOBA_TEST("reader bodies are replaced or suppressed without leaking bytes") {
   }
 }
 
+// +===========================================================================+
+// | [>] response copies a reader independently of its source    ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("response copies a reader independently of its source lifetime") {
   response value;
   value.ok_200().set_header("Date", "fixed");
@@ -1509,6 +1520,9 @@ DOBA_TEST("response copies a reader independently of its source lifetime") {
   DOBA_EXPECT(serialized.head.find("X-Growing") == std::string_view::npos);
 }
 
+// +===========================================================================+
+// | [>] borrowed responses serialize directly from reusable     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "borrowed responses serialize directly from reusable external strings") {
   std::string head, body;
@@ -1539,6 +1553,9 @@ DOBA_TEST(
   DOBA_EXPECT(saved.find("X-Old: first") != std::string::npos);
 }
 
+// +===========================================================================+
+// | [>] moving borrowed responses preserves the external bytes  ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST("moving borrowed responses preserves the external bytes") {
   for (const std::size_t size : {2U, 256U}) {
     std::string head, body;
@@ -1556,6 +1573,9 @@ DOBA_TEST("moving borrowed responses preserves the external bytes") {
   }
 }
 
+// +===========================================================================+
+// | [>] borrowed response storage still enforces limits and     ( test-case ) |
+// +---------------------------------------------------------------------------+
 DOBA_TEST(
     "borrowed response storage still enforces limits and offloads bodies") {
   for (const std::size_t threshold : {0U, 3U, 32U}) {
@@ -1596,7 +1616,11 @@ DOBA_TEST(
 
 // Copy count is an optimization, not observed by pointer/content assertions.
 // The isolated resource suite separately checks reuse without heap allocation.
-DOBA_TEST("a raw reader copies remaining bytes into reusable response storage") {
+// +===========================================================================+
+// | [>] a raw reader copies remaining bytes into reusable       ( test-case ) |
+// +---------------------------------------------------------------------------+
+DOBA_TEST(
+    "a raw reader copies remaining bytes into reusable response storage") {
   std::string head, body;
   auto value = response::from(4096, 64, head, body);
   value.ok_200().set_header("Date", "fixed");

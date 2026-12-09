@@ -41,7 +41,7 @@ using namespace martianlabs::doba::protocol::http::v11;
 // /////////////////////////////////////////////////////////////////////////////
 int main() {
   http_server<> http_server({.ip = "0.0.0.0", .port = "8080"});
-// docs:begin response-bodies
+  // docs:begin response-bodies
   http_server.add_route("GET", "/text", [](const request&, response& res) {
     res.ok_200();
     const std::string text = "body stored in the response buffer";
@@ -70,7 +70,7 @@ int main() {
             .set_body(3.14);
         return;
       });
-// docs:end response-bodies
+  // docs:end response-bodies
   http_server.start();
   signaler::wait();
   return 0;

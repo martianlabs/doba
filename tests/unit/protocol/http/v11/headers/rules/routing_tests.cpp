@@ -69,6 +69,9 @@ DOBA_TEST("target and host names compare case insensitively") {
 // +---------------------------------------------------------------------------+
 DOBA_TEST("absolute form accepts differing Host ports") {
   // RFC 9112 S3.2.2: absolute-form authority overrides Host.
+  // +=========================================================================+
+  // | [>] test_case                                                ( struct ) |
+  // +-------------------------------------------------------------------------+
   struct test_case {
     std::string_view scheme;
     std::string_view target_port;

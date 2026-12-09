@@ -40,7 +40,7 @@ using namespace martianlabs::doba::protocol::http::v11;
 // /////////////////////////////////////////////////////////////////////////////
 int main() {
   http_server<> http_server({.ip = "0.0.0.0", .port = "8080"});
-// docs:begin get-handler
+  // docs:begin get-handler
   http_server.add_route(
       method_names::kGet, "/resources", [](const request&, response& res) {
         res.ok_200();
@@ -48,7 +48,7 @@ int main() {
             .set_body("resource list");
         return;
       });
-// docs:end get-handler
+  // docs:end get-handler
   http_server.add_route(
       method_names::kPost, "/resources", [](const request&, response& res) {
         res.created_201();

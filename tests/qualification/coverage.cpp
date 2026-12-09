@@ -52,6 +52,9 @@ static int logged_run(const std::vector<std::string>& command,
   return code;
 }
 
+// +===========================================================================+
+// | [>] llvm                                                     ( function ) |
+// +---------------------------------------------------------------------------+
 static void llvm(const std::string& tool,
                  const std::vector<std::string>& arguments,
                  const fs::path& output, const std::string& name,
@@ -78,6 +81,9 @@ static void llvm(const std::string& tool,
   }
 }
 
+// +===========================================================================+
+// | [>] profiles_in                                              ( function ) |
+// +---------------------------------------------------------------------------+
 static std::vector<fs::path> profiles_in(const fs::path& directory) {
   std::vector<fs::path> result;
   if (fs::exists(directory)) {

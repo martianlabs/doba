@@ -31,6 +31,9 @@ using namespace martianlabs::doba;
 using namespace protocol::http;
 using protocol::http::v11::request;
 using protocol::http::v11::response;
+// +===========================================================================+
+// | [>] tls_header                                                 ( struct ) |
+// +---------------------------------------------------------------------------+
 struct tls_header {
   unsigned& entered;
   template <typename Next>
@@ -43,6 +46,9 @@ struct tls_header {
 };
 }  // namespace
 
+// +===========================================================================+
+// | [>] main                                                  ( entry-point ) |
+// +---------------------------------------------------------------------------+
 int main(int argc, char** argv) {
   using namespace martianlabs::doba;
   using namespace protocol::http;
@@ -61,12 +67,12 @@ int main(int argc, char** argv) {
     using chain = middleware_chain<tls_header>;
     using routes = router<Q, S, chain>;
     unsigned entered = 0, handled = 0;
-    https_server<Q, S, routes> app(configuration, {}, chain{tls_header{entered}});
-    app.add_route("GET", "/x/:id",
-                  [&](const Q&, S& res, int id) {
-                    ++handled;
-                    res.ok_200().set_body(id);
-                  });
+    https_server<Q, S, routes> app(configuration, {},
+                                   chain{tls_header{entered}});
+    app.add_route("GET", "/x/:id", [&](const Q&, S& res, int id) {
+      ++handled;
+      res.ok_200().set_body(id);
+    });
     app.start();
     peer client(port);
     client.tls(argv[1], TLS1_3_VERSION, "http/1.1");
@@ -76,7 +82,8 @@ int main(int argc, char** argv) {
             "TLS middleware response mismatch");
     require(result.headers.at("x-middleware") == "tls",
             "TLS middleware did not finish");
-    require(entered == 1 && handled == 1, "TLS middleware invocation count changed");
+    require(entered == 1 && handled == 1,
+            "TLS middleware invocation count changed");
     client.send(tests::tools::request("/missing"));
     const auto missing = tests::tools::response(client);
     require(
