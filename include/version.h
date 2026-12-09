@@ -31,7 +31,7 @@
 // +---------------------------------------------------------------------------+
 // /////////////////////////////////////////////////////////////////////////////
 #define DOBA_VERSION_MAJOR 0
-#define DOBA_VERSION_MINOR 1
+#define DOBA_VERSION_MINOR 2
 #define DOBA_VERSION_PATCH 0
 #define DOBA_VERSION_STRINGIFY_IMPL(value) #value
 #define DOBA_VERSION_STRINGIFY(value) DOBA_VERSION_STRINGIFY_IMPL(value)
