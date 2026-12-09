@@ -129,18 +129,20 @@ Here's what we put doba through before letting it brag about being fast.
 <a href="resources/readme/quality-summary.svg#gh-light-mode-only" title="Open full-size light card">
   <picture>
     <source media="(max-width: 600px)" srcset="resources/readme/quality-summary-narrow.svg">
-    <img src="resources/readme/quality-summary.svg" alt="1,100+ unit test declarations and 230+ integration test declarations. CI runs 200 concurrency repetitions and checks eight mutation detectors. Local Release coverage for doba 0.1.0 on 2026-11-10. Linux covered 96.23% of executable lines and 89.39% of condition outcomes. Windows covered 95.65% and 89.35%, respectively. Only emitted mappings count." width="100%">
+    <img src="resources/readme/quality-summary.svg" alt="1,100+ unit test declarations and 230+ integration test declarations. CI runs 200 concurrency repetitions and checks eight mutation detectors. GitHub Actions Release coverage for doba 0.2.0 on 2026-12-09, branch feature/release, commit 6f6db80, run 48298909804. Linux covered 96.38% of executable lines and 90.03% of condition outcomes. Windows covered 95.96% and 90.10%, respectively. Only emitted mappings count." width="100%">
   </picture>
 </a>
-<a href="resources/readme/quality-summary.svg#gh-dark-mode-only" title="Open full-size light card">
+<a href="resources/readme/quality-summary-dark.svg#gh-dark-mode-only" title="Open full-size dark card">
   <picture>
     <source media="(max-width: 600px)" srcset="resources/readme/quality-summary-narrow-dark.svg">
-    <img src="resources/readme/quality-summary-dark.svg" alt="1,100+ unit test declarations and 230+ integration test declarations. CI runs 200 concurrency repetitions and checks eight mutation detectors. Local Release coverage for doba 0.1.0 on 2026-11-10. Linux covered 96.23% of executable lines and 89.39% of condition outcomes. Windows covered 95.65% and 89.35%, respectively. Only emitted mappings count." width="100%">
+    <img src="resources/readme/quality-summary-dark.svg" alt="1,100+ unit test declarations and 230+ integration test declarations. CI runs 200 concurrency repetitions and checks eight mutation detectors. GitHub Actions Release coverage for doba 0.2.0 on 2026-12-09, branch feature/release, commit 6f6db80, run 48298909804. Linux covered 96.38% of executable lines and 90.03% of condition outcomes. Windows covered 95.96% and 90.10%, respectively. Only emitted mappings count." width="100%">
   </picture>
 </a>
 
 And yes, **the normal suite runs in Release, optimizations and all**. That's
 the code we care about running.
+
+[Coverage source: feature/release CI, 2026-12-09](https://github.com/martianlabs/doba/actions/runs/48298909804).
 
 [See what we test and how we measure coverage](docs/content/performance/coverage.md)
 

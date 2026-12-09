@@ -1,0 +1,43 @@
+{
+  "branch": "feature/release",
+  "revision": "6f6db80b595df2adafe8ecc5f6440449eff2c6e6",
+  "runId": 48298909804,
+  "url": "https://github.com/martianlabs/doba/actions/runs/48298909804",
+  "measuredOn": "2026-12-09",
+  "version": "0.2.0",
+  "metric": "Union of emitted executable source lines and true/false condition outcomes under include/",
+  "platforms": {
+    "linux": {
+      "lines": {
+        "covered": 8390,
+        "count": 8705,
+        "percent": 96.38
+      },
+      "conditions": {
+        "covered": 4757,
+        "count": 5284,
+        "percent": 90.03
+      },
+      "mappedHeaders": 133,
+      "unmappedHeaders": 61,
+      "artifactId": 16284030752,
+      "summarySha256": "280d9efd3e90fe9e56ba1440988d670fa848a0c6f1670c0445e3c9ab90955aaa"
+    },
+    "windows": {
+      "lines": {
+        "covered": 8693,
+        "count": 9059,
+        "percent": 95.96
+      },
+      "conditions": {
+        "covered": 4817,
+        "count": 5346,
+        "percent": 90.1
+      },
+      "mappedHeaders": 140,
+      "unmappedHeaders": 54,
+      "artifactId": 16285382355,
+      "summarySha256": "f387d0bb95ded9f57705722f38350441f21d82ac9689ba7b4839e754a4604845"
+    }
+  }
+}
